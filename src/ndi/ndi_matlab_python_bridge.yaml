@@ -651,6 +651,9 @@ classes:
           value; the port emitted one column holding the raw list
           (document_class.superclasses). All three are fixed and covered by
           tests/test_document_to_table_and_fuid.py.
+          The abbreviation file is kept byte-identical to NDI-matlab's; last
+          synced at 0996a55 (STBcalc / STB shortcuts for
+          speed_tuning_bootstrap documents).
 
       - name: to_dict
         input_arguments: []

@@ -50,6 +50,27 @@ class TestToTableAbbreviations:
         doc = ndi_document({"base": {"id": "x"}, "orientation_direction_tuning": {"b": 1}})
         assert "oridir.b" in columns(doc)
 
+    def test_speed_tuning_bootstrap_shortcuts(self):
+        # NDI-matlab 0996a55: 'speedtuning_bootstrap_calc' -> 'STBcalc' is
+        # listed before 'speed_tuning_bootstrap' -> 'STB', and the long paths
+        # these documents produce come out well under MATLAB's 63-character
+        # table-variable-name limit.
+        doc = ndi_document(
+            {
+                "base": {"id": "x"},
+                "speedtuning_bootstrap_calc": {"input_parameters": {"n": 1}},
+                "speed_tuning_bootstrap": {
+                    "point_estimate": {"Priebe_fit_speed_tuning_index": 0.5}
+                },
+            }
+        )
+        cols = columns(doc)
+        assert "STBcalc.input_p.n" in cols
+        assert "STB.point_estimate.Priebe_fit_speed_tuning_index" in cols
+        assert not any("speed_tuning_bootstrap" in c for c in cols)
+        assert not any("speedtuning_bootstrap_calc" in c for c in cols)
+        assert max(len(c) for c in cols) <= 63
+
     def test_several_pairs_hit_one_name(self):
         doc = ndi_document(
             {
