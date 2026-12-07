@@ -28,7 +28,9 @@ class ndi_probe(ndi_element):
     Unlike generic Elements, Probes:
     - Build epochs from device epochprobemaps (not registered epochs)
     - Return False from issyncgraphroot() to continue graph traversal
-    - Match by name, reference, and type against device probe maps
+    - Match by name, reference, type, and subject against device probe maps
+      (probes with the same name, reference, and type but different
+      subjects are different probes)
 
     Attributes:
         Inherits all from ndi_element
@@ -105,6 +107,8 @@ class ndi_probe(ndi_element):
         et = []
         epoch_number = 0
 
+        subjectStrings = self.subjectmatchstrings()  # look up the subject once
+
         for daqsys in daqsystems:
             # Get device epoch table
             device_et = daqsys.epochtable()
@@ -113,7 +117,7 @@ class ndi_probe(ndi_element):
             for device_entry in device_et:
                 # Check if any epochprobemap matches this probe
                 epochprobemaps = device_entry.get("epochprobemap", [])
-                matching_epm = self._find_matching_epochprobemap(epochprobemaps)
+                matching_epm = self._find_matching_epochprobemap(epochprobemaps, subjectStrings)
 
                 if matching_epm is not None:
                     # Only include if the matching epochprobemap's device
@@ -202,48 +206,39 @@ class ndi_probe(ndi_element):
     def _find_matching_epochprobemap(
         self,
         epochprobemaps: list[Any],
+        subjectStrings: list[str] | None = None,
     ) -> ndi_epoch_epochprobemap | None:
         """
         Find an epochprobemap matching this probe.
 
         Args:
             epochprobemaps: List of probe maps to search
+            subjectStrings: Output of :meth:`subjectmatchstrings`, computed by
+                the caller once per probe. ``None`` looks it up here.
 
         Returns:
             Matching ndi_epoch_epochprobemap or None
         """
         # Normalize to list — some code paths return a single object
-        if isinstance(epochprobemaps, ndi_epoch_epochprobemap):
+        if not isinstance(epochprobemaps, (list, tuple)):
             epochprobemaps = [epochprobemaps]
-        elif isinstance(epochprobemaps, dict):
-            epochprobemaps = [epochprobemaps]
-        elif not isinstance(epochprobemaps, (list, tuple)):
-            epochprobemaps = [epochprobemaps]
+        if subjectStrings is None:
+            subjectStrings = self.subjectmatchstrings()
         for epm in epochprobemaps:
+            if not self._epochprobemapmatch_one(epm, subjectStrings):
+                continue
             # Handle both ndi_epoch_epochprobemap objects and dicts
             if isinstance(epm, ndi_epoch_epochprobemap):
-                if epm.matches(self._name, self._reference, self._type):
-                    return epm
-            elif isinstance(epm, dict):
-                if (
-                    epm.get("name") == self._name
-                    and epm.get("reference") == self._reference
-                    and epm.get("type") == self._type
-                ):
-                    return ndi_epoch_epochprobemap.from_dict(epm)
-            elif hasattr(epm, "name") and hasattr(epm, "reference") and hasattr(epm, "type"):
-                if (
-                    epm.name == self._name
-                    and epm.reference == self._reference
-                    and epm.type == self._type
-                ):
-                    return ndi_epoch_epochprobemap(
-                        name=epm.name,
-                        reference=epm.reference,
-                        type=epm.type,
-                        devicestring=getattr(epm, "devicestring", ""),
-                        subjectstring=getattr(epm, "subjectstring", ""),
-                    )
+                return epm
+            if isinstance(epm, dict):
+                return ndi_epoch_epochprobemap.from_dict(epm)
+            return ndi_epoch_epochprobemap(
+                name=epm.name,
+                reference=epm.reference,
+                type=epm.type,
+                devicestring=getattr(epm, "devicestring", ""),
+                subjectstring=getattr(epm, "subjectstring", ""),
+            )
 
         return None
 
@@ -281,31 +276,111 @@ class ndi_probe(ndi_element):
     def epochprobemapmatch(
         self,
         epochprobemap: Any,
-    ) -> bool:
+        subjectStrings: list[str] | None = None,
+    ) -> bool | list[bool]:
         """
-        Check if an epochprobemap matches this probe.
+        Check if an epochprobemap record matches this probe.
+
+        MATLAB equivalent: ndi.probe/epochprobemapmatch
+
+        A record matches if its name, reference, and type (case-insensitive)
+        match the probe and its subject matches the probe's subject. The
+        record's subjectstring may be either the subject's local identifier or
+        the ID of the subject document. The subject is not checked (the old
+        behaviour is kept) when the probe has no subject_id, when the probe's
+        subject document is not found in the session, or when the record's
+        subjectstring is empty.
 
         Args:
-            epochprobemap: ndi_epoch_epochprobemap to check
+            epochprobemap: ndi_epoch_epochprobemap (or dict / object with
+                name, reference, type, subjectstring) to check, or a list of
+                them.
+            subjectStrings: Output of :meth:`subjectmatchstrings`. If omitted
+                it is looked up in the database; callers that test many
+                records should compute it once and pass it in.
 
         Returns:
-            True if matches this probe's name, reference, type
+            True/False for a single record; a list with one bool per record
+            if ``epochprobemap`` is a list or tuple (MATLAB returns a logical
+            row vector).
         """
-        if isinstance(epochprobemap, ndi_epoch_epochprobemap):
-            return epochprobemap.matches(self._name, self._reference, self._type)
-        elif isinstance(epochprobemap, dict):
-            return (
-                epochprobemap.get("name") == self._name
-                and epochprobemap.get("reference") == self._reference
-                and epochprobemap.get("type") == self._type
-            )
-        elif hasattr(epochprobemap, "name"):
-            return (
-                epochprobemap.name == self._name
-                and epochprobemap.reference == self._reference
-                and epochprobemap.type == self._type
-            )
-        return False
+        if subjectStrings is None:
+            subjectStrings = self.subjectmatchstrings()
+        if isinstance(epochprobemap, (list, tuple)):
+            return [self._epochprobemapmatch_one(e, subjectStrings) for e in epochprobemap]
+        return self._epochprobemapmatch_one(epochprobemap, subjectStrings)
+
+    def _epochprobemapmatch_one(self, epm: Any, subjectStrings: list[str]) -> bool:
+        """Match one epochprobemap record on name, reference, type and subject."""
+        name = _epm_field(epm, "name")
+        reference = _epm_field(epm, "reference")
+        etype = _epm_field(epm, "type")
+        if name is None or etype is None:
+            return False
+        b = (
+            name == self._name
+            and reference == self._reference
+            and str(etype).lower() == str(self._type).lower()
+        )
+        if b and subjectStrings:
+            b = ndi_probe.subjectstringmatch([epm], subjectStrings)[0]
+        return bool(b)
+
+    def subjectmatchstrings(self) -> list[str]:
+        """
+        Strings that identify this probe's subject in an epochprobemap.
+
+        MATLAB equivalent: ndi.probe/subjectmatchstrings
+
+        Returns the strings that an epochprobemap record's subjectstring may
+        hold to refer to the subject of this probe: the subject document ID
+        (``subject_id``) and, if the subject document is found in the session,
+        its local identifier.
+
+        If the probe has no subject_id, has no session, or its subject
+        document is not found in the session, the list is empty, which means
+        the subject should not be checked when matching epochprobemap records.
+
+        Returns:
+            List of subject strings (possibly empty).
+        """
+        subjectId = self._subject_id
+        if not subjectId or self._session is None:
+            return []
+        from ..query import ndi_query
+
+        subjectDocs = self._session.database_search(
+            ndi_query("base.id", "exact_string", subjectId, "")
+        )
+        if not subjectDocs:
+            return []  # subject not known; do not check it
+        subjectStrings = [str(subjectId)]
+        for doc in subjectDocs:
+            props = getattr(doc, "document_properties", doc)
+            subj = props.get("subject", None) if isinstance(props, dict) else None
+            if isinstance(subj, dict):
+                localId = subj.get("local_identifier", "")
+                if localId:
+                    subjectStrings.append(str(localId))
+        return subjectStrings
+
+    def getcache(self) -> tuple[Any | None, str]:
+        """
+        Return the cache and key for this probe.
+
+        MATLAB equivalent: ndi.probe/getcache
+
+        The key is the ndi_element key with the probe's subject_id appended,
+        because probes with the same name, reference, and type but different
+        subjects are different probes with different epoch tables.
+
+        Returns:
+            Tuple of (cache_object, cache_key)
+        """
+        cache, key = super().getcache()
+        if key and self._subject_id:
+            key = f"{key} | {self._subject_id}"
+        return cache, key
 
     def getchanneldevinfo(
         self,
@@ -361,6 +436,37 @@ class ndi_probe(ndi_element):
     # =========================================================================
 
     @staticmethod
+    def subjectstringmatch(epochprobemap: Any, subjectStrings: list[str]) -> list[bool]:
+        """
+        Do epochprobemap records refer to a given subject?
+
+        MATLAB equivalent: ndi.probe.subjectstringmatch
+
+        Args:
+            epochprobemap: An epochprobemap record, or a list of them.
+            subjectStrings: Strings that identify the subject (see
+                :meth:`subjectmatchstrings`).
+
+        Returns:
+            One bool per record. An entry is True if the record's
+            subjectstring exactly matches one of ``subjectStrings``, or if the
+            record's subjectstring is empty or absent (no subject given, so not
+            checked). If ``subjectStrings`` is empty every entry is True.
+        """
+        if not isinstance(epochprobemap, (list, tuple)):
+            epochprobemap = [epochprobemap]
+        if not subjectStrings:
+            return [True] * len(epochprobemap)
+        b = []
+        for epm in epochprobemap:
+            s = _epm_field(epm, "subjectstring")
+            if s is None or (hasattr(s, "__len__") and len(s) == 0):
+                b.append(True)
+            else:
+                b.append(isinstance(s, str) and s in subjectStrings)
+        return b
+
+    @staticmethod
     def buildmultipleepochtables(
         probes: list[ndi_probe],
         session: Any,
@@ -411,6 +517,9 @@ class ndi_probe(ndi_element):
         for probe in probes:
             et = []
             epoch_number = 0
+            # Probes that share a name, reference, and type but have different
+            # subjects must each match only their own subject's records.
+            subjectStrings = probe.subjectmatchstrings()
 
             for _daqsys_id, device_info in device_tables.items():
                 daqsys = device_info["system"]
@@ -419,7 +528,9 @@ class ndi_probe(ndi_element):
 
                 for device_entry in device_et:
                     epochprobemaps = device_entry.get("epochprobemap", [])
-                    matching_epm = probe._find_matching_epochprobemap(epochprobemaps)
+                    matching_epm = probe._find_matching_epochprobemap(
+                        epochprobemaps, subjectStrings
+                    )
 
                     if matching_epm is not None:
                         # Only include if the matching epochprobemap's device
@@ -461,6 +572,13 @@ class ndi_probe(ndi_element):
     def __repr__(self) -> str:
         """String representation."""
         return f"ndi_probe({self._name}|{self._reference}|{self._type})"
+
+
+def _epm_field(epm: Any, field: str) -> Any:
+    """Read a field from an epochprobemap object or dict (None if absent)."""
+    if isinstance(epm, dict):
+        return epm.get(field, None)
+    return getattr(epm, field, None)
 
 
 # =========================================================================

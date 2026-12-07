@@ -172,6 +172,7 @@ All cloud tests are **dual-mode**: mocked by default, live when `NDI_CLOUD_USERN
 |------------|-------------|-----------|
 | `+probe/ProbeMapTest.m` | `TestProbeMap` | `test_initProbeTypeMap`, `test_map_contains_expected_types`, `test_map_ntrode_class` |
 | `+probe/ProbeTest.m` | `TestProbe` | `test_probe_instantiation`, `test_probe_with_session`, `test_probe_issyncgraphroot`, `test_probe_epochsetname` |
+| `+probe/EpochProbeMapSubjectMatchTest.m` | `TestEpochProbeMapSubjectMatch` (in `test_probe_subject_match.py`) | `test_match_by_local_identifier`, `test_match_by_subject_document_id`, `test_name_reference_type_still_checked`, `test_empty_record_subject_still_matches`, `test_cache_keys_differ_by_subject` |
 
 ---
 
