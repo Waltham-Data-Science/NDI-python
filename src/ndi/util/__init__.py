@@ -19,6 +19,7 @@ from .compare_session_summary import compareSessionSummary
 from .dataset_summary import datasetSummary
 from .datestamp2datetime import datestamp2datetime
 from .downsampleTimeseries import downsampleTimeseries
+from .experimentTOC import experimentTOC
 from .getHexDiffFromFileObj import getHexDiffFromFileObj
 from .hexDiff import hexDiff
 from .hexDiffBytes import hexDiffBytes
@@ -38,6 +39,7 @@ __all__ = [
     "datasetSummary",
     "datestamp2datetime",
     "downsampleTimeseries",
+    "experimentTOC",
     "getHexDiffFromFileObj",
     "hexDiff",
     "hexDiffBytes",

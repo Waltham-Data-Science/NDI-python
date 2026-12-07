@@ -49,7 +49,7 @@ classes:
   - name: probe
     type: class
     matlab_path: "+ndi/probe.m"
-    matlab_last_sync_hash: "e6890be7"
+    matlab_last_sync_hash: "93adca6d"
     python_path: "ndi/probe/__init__.py"
     python_class: "ndi_probe"
     inherits: "ndi.element"
@@ -151,10 +151,49 @@ classes:
           - name: epochprobemap
             type_matlab: "ndi.epoch.epochprobemap"
             type_python: "Any"
+          - name: subjectStrings
+            type_matlab: "cell"
+            type_python: "list[str] | None"
+            default: "None"
         output_arguments:
           - name: b
-            type_python: "bool"
-        decision_log: "Exact match. Checks name, reference, type."
+            type_python: "bool | list[bool]"
+        decision_log: >
+          Matches name, reference, type (case-insensitive) and subject
+          (NDI-matlab issue 1012, fa163b1 / 93adca6). The record's
+          subjectstring may be the subject's local identifier or its
+          document ID; the subject is not checked when the probe has no
+          subject_id, its subject document is not in the session, or the
+          record's subjectstring is empty. subjectStrings defaults to
+          subjectmatchstrings() (MATLAB's arguments-block default).
+          MATLAB returns a logical row vector for an array input; Python
+          returns list[bool] for a list/tuple and a plain bool for a single
+          record (Python has no 1x1 array/scalar identity).
+
+      - name: subjectmatchstrings
+        input_arguments: []
+        output_arguments:
+          - name: subjectStrings
+            type_matlab: "cell"
+            type_python: "list[str]"
+        decision_log: >
+          Exact match. Subject document ID plus its local identifier;
+          empty list when the probe has no subject_id, no session, or the
+          subject document is not found (subject then not checked).
+
+      - name: getcache
+        input_arguments: []
+        output_arguments:
+          - name: cache
+            type_python: "Any | None"
+          - name: key
+            type_python: "str"
+        decision_log: >
+          Overrides ndi_element.getcache: appends ' | <subject_id>' to the
+          element key so same-named probes of different subjects do not
+          share a cached epoch table (93adca6). The base key differs from
+          MATLAB's (element_<id> rather than elementstring | type); the
+          subject suffix is the same.
 
       - name: getchanneldevinfo
         input_arguments:
@@ -188,6 +227,23 @@ classes:
         decision_log: "Inherited from ndi_element. Mapped to Python __eq__ dunder method."
 
     static_methods:
+      - name: subjectstringmatch
+        input_arguments:
+          - name: epochprobemap
+            type_matlab: "ndi.epoch.epochprobemap array"
+            type_python: "Any"
+          - name: subjectStrings
+            type_matlab: "cell"
+            type_python: "list[str]"
+        output_arguments:
+          - name: b
+            type_python: "list[bool]"
+        decision_log: >
+          Exact match. One bool per record (a single record is treated as
+          a one-element list). True if the record's subjectstring is in
+          subjectStrings, or is empty/absent; all True if subjectStrings
+          is empty.
+
       - name: buildmultipleepochtables
         input_arguments:
           - name: probes
@@ -202,7 +258,8 @@ classes:
         decision_log: >
           Exact match. Builds epoch tables for multiple probes
           efficiently by loading DAQ systems once. Returns dict
-          mapping probe.id to epoch table.
+          mapping probe.id to epoch table. Each probe matches only
+          epochprobemap records of its own subject (fa163b1).
 
   # =========================================================================
   # ndi.probe.timeseries  (timeseries probe, extends ndi_probe)

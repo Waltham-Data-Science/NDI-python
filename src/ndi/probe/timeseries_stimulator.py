@@ -492,8 +492,9 @@ class ndi_probe_timeseries_stimulator(ndi_probe_timeseries):
         channeltype = []
         channel = []
 
+        subjectStrings = self.subjectmatchstrings()  # look up the subject once
         for epm in all_epms:
-            if not self.epochprobemapmatch(epm):
+            if not self.epochprobemapmatch(epm, subjectStrings):
                 continue
             if hasattr(epm, "devicestring") and epm.devicestring:
                 logger.debug(

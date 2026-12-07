@@ -172,6 +172,7 @@ All cloud tests are **dual-mode**: mocked by default, live when `NDI_CLOUD_USERN
 |------------|-------------|-----------|
 | `+probe/ProbeMapTest.m` | `TestProbeMap` | `test_initProbeTypeMap`, `test_map_contains_expected_types`, `test_map_ntrode_class` |
 | `+probe/ProbeTest.m` | `TestProbe` | `test_probe_instantiation`, `test_probe_with_session`, `test_probe_issyncgraphroot`, `test_probe_epochsetname` |
+| `+probe/EpochProbeMapSubjectMatchTest.m` | `TestEpochProbeMapSubjectMatch` (in `test_probe_subject_match.py`) | `test_match_by_local_identifier`, `test_match_by_subject_document_id`, `test_name_reference_type_still_checked`, `test_empty_record_subject_still_matches`, `test_cache_keys_differ_by_subject` |
 
 ---
 
@@ -263,6 +264,7 @@ second copy. That is `tests/test_ontology_reexport.py`.
 
 | MATLAB File | Python Class | Key Tests |
 |------------|-------------|-----------|
+| `+util/TestExperimentTOC.m` | `TestExperimentTOC` (in `test_util_experimentTOC.py`) | `test_lists_files_with_sizes_and_nested_directories`, `test_hidden_entries_are_skipped`, `test_long_directories_are_summarized`, `test_out_file_matches_returned_lines`, `test_prints_when_asked` |
 | `+util/TestRehydrateJSONNanNull.m` | *(covered in TestTimestamp)* | — |
 | `+util/TestUnwrapTableCellContent.m` | *(covered in TestNameUtils)* | — |
 | `+util/getHexDiffFromFileObjTest.m` | *(not ported — hex diff is MATLAB-specific)* | — |

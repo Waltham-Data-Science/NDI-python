@@ -79,6 +79,44 @@ functions:
       the output grid never reaches. A docstring had picked up a mechanical
       Data -> ndi_gui_Data rename; restored.
 
+  - name: experimentTOC
+    type: function
+    matlab_path: "+ndi/+util/experimentTOC.m"
+    matlab_last_sync_hash: "420daf84"
+    python_path: "ndi/util/experimentTOC.py"
+    input_arguments:
+      - name: rootDir
+        type_matlab: "(1,:) char {mustBeFolder}"
+        type_python: "str | Path"
+      - name: outFile
+        type_matlab: "(1,:) char (name-value)"
+        type_python: "str | Path"
+        default: "''"
+      - name: maxFilesPerDir
+        type_matlab: "(1,1) double {mustBePositive, mustBeInteger} (name-value)"
+        type_python: "PositiveInt"
+        default: "25"
+      - name: printOutput
+        type_matlab: "(none -- MATLAB prints when nargout == 0)"
+        type_python: "bool"
+        default: "False"
+    output_arguments:
+      - name: lines
+        type_python: "list[str]"
+    decision_log: >
+      Ported from NDI-matlab 420daf8 (tests df3f88c, ported as
+      tests/matlab_tests/test_util_experimentTOC.py). Same walk, same
+      hidden-entry rule, same line formats and human-readable sizes
+      (B/KB/MB/GB/TB, one decimal above bytes), same summary line past
+      maxFilesPerDir, same outFile contents (lines joined by newlines plus
+      a trailing newline). Entries are listed in sorted name order, files
+      before subdirectories, as MATLAB's dir() gives on Linux.
+      One divergence, forced: MATLAB prints the table of contents when no
+      output is requested (nargout == 0). Python has no nargout, so the
+      lines are always returned and printing is the explicit printOutput
+      flag. A missing rootDir raises NotADirectoryError (MATLAB's
+      mustBeFolder validation error).
+
   - name: getHexDiffFromFileObj
     type: function
     matlab_path: "+ndi/+util/getHexDiffFromFileObj.m"
