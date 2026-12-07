@@ -36,13 +36,17 @@ class TestVhlabDaqSystemCount:
         setup_lab(s, "vhlab")
         return s
 
-    def test_ten_daq_systems_including_vhprairieview(self, vhlab_session):
+    def test_twelve_daq_systems_including_vhprairieview(self, vhlab_session):
         # Nine until vhneuropixelsGLX_nidq (the SpikeGLX NI-DAQ stream) joined
-        # vhlab, as it did in NDI-matlab (VH-Lab/NDI-matlab#1127).
+        # vhlab, as it did in NDI-matlab (VH-Lab/NDI-matlab#1127); twelve once
+        # vhneuropixelsGLX_spike2 and vhspike2_sync joined (NDI-matlab 0c84004,
+        # 375a25f).
         summary = sessionSummary(vhlab_session)
-        assert len(summary["daqSystemNames"]) == 10
+        assert len(summary["daqSystemNames"]) == 12
         assert "vhprairieview" in summary["daqSystemNames"]
         assert "vhneuropixelsGLX_nidq" in summary["daqSystemNames"]
+        assert "vhneuropixelsGLX_spike2" in summary["daqSystemNames"]
+        assert "vhspike2_sync" in summary["daqSystemNames"]
 
     def test_vhprairieview_uses_the_image_classes(self, vhlab_session):
         """Not just present -- present with the right navigator and reader."""

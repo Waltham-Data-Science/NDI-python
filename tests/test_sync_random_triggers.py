@@ -42,6 +42,16 @@ def make_train(n: int = 40, seed: int = 7, duration: float = 100.0) -> np.ndarra
     return np.sort(rng.uniform(0.0, duration, n))
 
 
+@pytest.fixture(autouse=True)
+def _clear_pulse_cache():
+    """randomPulses caches pulse times by DAQ name and epoch id; these tests
+    reuse 'dev1'/'epoch_1' with different trains, so clear it per test, as
+    MATLAB's test_randomPulses does in its TestMethodSetup."""
+    ndi_time_syncrule_randomPulses.clearEventCache()
+    yield
+    ndi_time_syncrule_randomPulses.clearEventCache()
+
+
 def _rng() -> np.random.Generator:
     """A fresh seeded generator for reproducible probe permutations."""
     return np.random.default_rng(1)

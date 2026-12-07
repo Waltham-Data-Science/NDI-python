@@ -8,6 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Neuropixels-to-Spike2 synchronization for the vhlab vision rig** (MATLAB
+  VH-Lab/NDI-matlab#1364: 8d028b7, 0c84004, 375a25f, bf4d7ed, 81da400,
+  4a94f96). New vhlab DAQ systems `vhneuropixelsGLX_spike2` (with the new file
+  navigator `ndi.setup.file.navigator.vhlab_np_imecdir`, for SpikeGLX runs
+  whose probe files are in a `*_imecN` subdirectory) and `vhspike2_sync` (the
+  Spike2 sync channel, declared per epoch in `epochprobemap.txt`), the sync
+  rule `sync_rules/vhlab/vhneuropixelsGLX_nidq2vhspike2_sync.json`, and a
+  `sync` probe type. `ndi.time.syncrule.randomPulses` now takes threshold
+  channels (`'aep2_t1.5'`) and channels without a number (`'aep_t1.5'`, the
+  first channel the epoch's probe map gives the DAQ system), reads long
+  recordings in `chunkDuration`-second chunks (default 600) and stops at the
+  first match, finds matches when the recordings start far apart, corrects
+  clock drift from both ends of the overlap, and caches pulse times
+  (`clearEventCache()`). `ndi_daq_system_mfdaq.readevents` (the MATLAB
+  method the rule reads through) is added.
+
+### Fixed
+
+- **`ndi.file.navigator.epochdir` matches patterns that use MATLAB's `#`
+  symbol.** No file matched `'#.nidq\.meta\>'`, so the vhlab
+  `vhneuropixelsGLX` DAQ system found no epochs in Python.
+
 - **File uploads confirm NDI Cloud recorded every file, and resend what it
   did not** (`ndi.cloud.upload.confirmFilesRecorded`,
   `uploadFilesForDatasetDocuments(verify_uploads=..., verify_stall_timeout=...)`,

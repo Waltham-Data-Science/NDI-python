@@ -1307,6 +1307,38 @@ classes:
           one sample later than the same epoch ingested, and a probe's raw data
           were one sample off from the times it returned with them.
 
+      - name: readevents
+        input_arguments:
+          - name: channeltype
+            type_matlab: "char | cell"
+            type_python: "str | list[str]"
+          - name: channel
+            type_matlab: "integer | array"
+            type_python: "int | list[int]"
+          - name: timeref_or_epoch
+            type_matlab: "ndi.time.timereference | integer | char"
+            type_python: "ndi_time_timereference | int | str"
+          - name: t0
+            type_matlab: "double"
+            type_python: "float"
+          - name: t1
+            type_matlab: "double"
+            type_python: "float"
+        output_arguments:
+          - name: timestamps
+            type_python: "np.ndarray | list[np.ndarray]"
+          - name: data
+            type_python: "np.ndarray | list[np.ndarray]"
+        decision_log: >
+          Added 2026-12-07 while porting the randomPulses chunked reader
+          (NDI-matlab 81da400), which reads its sync channel with
+          daqsystem.readevents(type, channel, epoch_id, t0, t1); MATLAB has had
+          this method all along and the port lacked it, so the rule could only
+          run against mocks. Exact match: an epoch number or id delegates to
+          readevents_epochsamples; a timereference raises
+          NotImplementedError, as MATLAB errors 'this function does not handle
+          working with clocks yet.'
+
       - name: readevents_epochsamples
         input_arguments:
           - name: channeltype
