@@ -286,10 +286,40 @@ classes:
   - name: randomPulses
     type: class
     matlab_path: "+ndi/+time/+syncrule/randomPulses.m"
-    matlab_last_sync_hash: "81cbfd61"
+    matlab_last_sync_hash: "4a94f96"
     python_path: "ndi/time/syncrule/random_pulses.py"
     python_class: "ndi_time_syncrule_randomPulses"
     inherits: "ndi.time.syncrule"
+    decision_log: >
+      Synchronized with NDI-matlab main as of 2026-12-07 (4a94f96), porting the
+      Neuropixels/Spike2 sync work merged 2026-12-04 (VH-Lab/NDI-matlab#1364):
+      8d028b7, 375a25f, bf4d7ed, 81da400, 4a94f96. The rule no longer calls
+      ndi.time.fun.syncRandomTriggers. It now (a) accepts threshold channel
+      strings ('aep2_t1.5') and channel strings with no number ('aep_t1.5'),
+      whose channel is the first channel of the first epochprobemap entry
+      naming the DAQ system, looked up per epoch; (b) reads each epoch in
+      chunks of chunkDuration seconds and stops at the first match, with a
+      far-end refinement chunk to fit clock drift, and falls back to the
+      probe's last and middle chunks when the recordings start far apart;
+      (c) caches the pulse times of each chunk and the result of each epoch
+      pair in a module-level dict (MATLAB: a persistent containers.Map), keyed
+      as in MATLAB. All the private helpers are ported one-to-one under
+      underscore names (_make_side, _read_chunk, _read_window, _cached_match,
+      _chunked_match, _probe_set, _scan_target, _match_trains,
+      _fingerprint_keys, _grow_fit, _nearest_residual,
+      _first_logical_channel). Chunk numbers stay 1-based as in MATLAB
+      because they appear in the chunk arithmetic and in the cache keys;
+      arrays indexed by them are indexed with k-1. _sync_random_triggers
+      stays in this module as the port of ndi.time.fun.syncRandomTriggers
+      (its own entry is in ndi/time/ndi_matlab_python_bridge.yaml), but apply
+      no longer uses it, as in MATLAB. MATLAB's error ids
+      NDI:syncrule:randomPulses:invalidChannel and :noLogicalChannel are the
+      ValueError subclasses RandomPulsesInvalidChannelError and
+      RandomPulsesNoLogicalChannelError. Tests: tests/test_randomPulses.py is
+      a port of tests/+ndi/+unittest/+time/+syncrule/test_randomPulses.m with
+      its MockMFDAQ/MockSession. The pulse trains use numpy's RandomState,
+      which gives the same MT19937 doubles as MATLAB's RandStream('mt19937ar'),
+      so both suites run on the same data.
 
     methods:
       - name: randomPulses
@@ -311,7 +341,7 @@ classes:
           daqsystem1_name='', daqsystem2_name='',
           daqsystem_ch1='', daqsystem_ch2='',
           epochclocktype='dev_local_time',
-          errorOnFailure=True.
+          errorOnFailure=True, chunkDuration=600 (added in 81da400).
 
       - name: is_valid_parameters
         input_arguments:
@@ -324,8 +354,10 @@ classes:
           - name: msg
             type_python: "str"
         decision_log: >
-          Exact match. Validates all 6 required fields are present
-          and have correct types (strings, logical).
+          Exact match. Validates the 6 required fields and their types; a
+          non-empty channel string must parse (parseChannel), and the
+          optional chunkDuration must be a positive finite number (a Python
+          bool is refused, as MATLAB's isnumeric(true) is false).
 
       - name: eligible_epochsets
         input_arguments: []
@@ -333,9 +365,7 @@ classes:
           - name: classes
             type_python: "list[str]"
         decision_log: >
-          Exact match. Returns ['ndi.daq.system.mfdaq', 'ndi_daq_system'].
-          Note: MATLAB returns {'ndi.daq.system.mfdaq'} - more
-          restrictive than other syncrules.
+          Exact match. Returns ['ndi.daq.system.mfdaq'].
 
       - name: ineligible_epochsets
         input_arguments: []
@@ -365,18 +395,38 @@ classes:
           - name: mapping
             type_python: "ndi_time_timemapping | None"
         decision_log: >
-          Exact match. Extended signature vs ndi_time_syncrule_filematch/ndi_time_syncrule_filefind:
-          accepts daqsystem_a as third argument. Reads random
-          pulse trigger events from each epoch, calls
-          _sync_random_triggers (the port of
-          ndi.time.fun.syncRandomTriggers -- hash the longer
-          recording's interval fingerprints, probe the shorter
-          in randomized order, secondary-pulse-check each hit),
-          then computes a linear time mapping. On no match the
-          helper returns (nan, nan) and this method raises
-          ValueError("Could not find random pulse match.") when
-          errorOnFailure=True, or returns (None, None) when
-          errorOnFailure=False. Checks for cached
-          syncrule_mapping documents in the database before
-          computing. Returns (None, None) if names/clocks do
-          not match.
+          Exact match. Checks the epoch pair (names, clock type), looks for a
+          cached syncrule_mapping document, resolves a channel without a
+          number through the epoch's probe map (epochnode['epochprobemap'],
+          else the DAQ system's epoch table), then matches the pulse trains
+          chunk by chunk (cached per pair). Reads events with
+          daqsystem.readevents(type, channel, epoch_id, t0, t1), which
+          ndi_daq_system_mfdaq now provides (see ndi/daq bridge). On no match
+          raises ValueError("Could not find random pulse match.") when
+          errorOnFailure, else returns (None, None); any other failure inside
+          the match is re-raised when errorOnFailure, else (None, None).
+
+      - name: clearEventCache
+        kind: static
+        input_arguments: []
+        output_arguments: []
+        decision_log: >
+          Exact match (added in 8d028b7). Clears the module-level cache of
+          pulse times and pair results.
+
+      - name: parseChannel
+        kind: static
+        input_arguments:
+          - name: ch_str
+            type_matlab: "char"
+            type_python: "str"
+        output_arguments:
+          - name: ch_type
+            type_python: "str"
+          - name: ch_num
+            type_python: "int | float"
+        decision_log: >
+          Exact match (added in 8d028b7). 'aep2_t1.5' -> ('aep_t1.5', 2);
+          no channel number -> ch_num is nan, as MATLAB's NaN. Invalid strings
+          raise RandomPulsesInvalidChannelError (MATLAB
+          NDI:syncrule:randomPulses:invalidChannel).

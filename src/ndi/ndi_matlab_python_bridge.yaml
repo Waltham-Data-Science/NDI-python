@@ -1349,7 +1349,7 @@ not_applicable:
   # =========================================================================
   - name: setup
     matlab_path: "+ndi/+setup/"
-    matlab_last_sync_hash: "81cbfd61"
+    matlab_last_sync_hash: "bf4d7ed"
     python_path: "ndi/setup/"
     status: ported
     decision_log: >
@@ -1413,6 +1413,98 @@ not_applicable:
       'vhneuropixelsGLX' no longer also matches 'vhneuropixelsGLX_nidq'.
       Ported in the same NDI-python change: ndi/setup/lab.py anchors with '^'
       + re.escape(name) + '$'.
+
+      Re-examined against NDI-matlab bf4d7ed (VH-Lab/NDI-matlab#1364, the
+      Neuropixels/Spike2 sync work: 8d028b7, 0c84004, 375a25f, bf4d7ed). The
+      change to vhlab.m is only its comment block, describing the new
+      vhneuropixelsGLX_spike2 and vhspike2_sync DAQ systems and the
+      randomPulses rule between vhneuropixelsGLX_nidq and vhspike2_sync; the
+      Python vhlab() wraps lab(session, 'vhlab'), which reads the same
+      ndi_common directories, so it picks all of them up with no code change
+      (its docstring now says so). Ported alongside: the two DAQ-system JSONs
+      and sync_rules/vhlab/vhneuropixelsGLX_nidq2vhspike2_sync.json, copied
+      as is; the 'sync' probe type in probe/probetype2object.json; the new
+      file navigator +setup/+file/+navigator/vhlab_np_imecdir.m (entry
+      below). A vhlab session now has twelve DAQ systems, as in MATLAB.
+      Tests: tests/test_vhspike2Sync.py and tests/test_vhlabNpImecdir.py
+      port vhspike2SyncTest.m and vhlabNpImecdirTest.m. MATLAB's
+      ndi.setup.DaqSystemConfiguration.fromLabDevice has no Python port, so
+      those tests read the JSON directly.
+
+  # =========================================================================
+  # ndi.setup.file.navigator.vhlab_np_imecdir
+  # =========================================================================
+  - name: vhlab_np_imecdir
+    type: class
+    matlab_path: "+ndi/+setup/+file/+navigator/vhlab_np_imecdir.m"
+    matlab_last_sync_hash: "0c84004"
+    python_path: "ndi/setup/file/navigator/vhlab_np_imecdir.py"
+    python_class: "ndi_setup_file_navigator_vhlab_np_imecdir"
+    inherits: "ndi.file.navigator.epochdir"
+    decision_log: >
+      Ported 2026-12-07 from NDI-matlab 0c84004. One epoch per first-level
+      SpikeGLX run directory, from the matching files in it and in its
+      *_imecN subdirectories; an epoch needs at least one file from an
+      *_imecN subdirectory and a match for every pattern; hidden files and
+      deeper directories are skipped; '#' in a pattern is the wildcard '.*'.
+      Registered in ndi.class_registry under its MATLAB class name, so a
+      vhlab session's vhneuropixelsGLX_spike2 DAQ system loads it. The epoch
+      id is the run directory name, as in MATLAB; the stock Python epochdir
+      navigator does not name epochs that way (see navigator_epochdir in
+      ndi/file/ndi_matlab_python_bridge.yaml), so in Python the ids do not
+      pair up by name with the NI-DAQ epochs of the same run. The filematch
+      rule pairs them by shared files, so synchronization is unaffected.
+      The private static helpers (subdirs, filematch2regex, matchingfiles,
+      coversall) are _-prefixed static methods.
+
+    methods:
+      - name: vhlab_np_imecdir
+        kind: constructor
+        input_arguments:
+          - name: varargin
+            type_matlab: "varargin"
+            type_python: "*args, **kwargs"
+        output_arguments:
+          - name: obj
+            type_python: "ndi_setup_file_navigator_vhlab_np_imecdir"
+        decision_log: "Exact match. Passes all arguments to the epochdir constructor."
+
+      - name: epochid
+        input_arguments:
+          - name: epoch_number
+            type_matlab: "integer"
+            type_python: "int"
+          - name: epochfiles
+            type_matlab: "cell array of char"
+            type_python: "list[str] | None"
+            default: "None"
+        output_arguments:
+          - name: id
+            type_python: "str"
+        decision_log: "Exact match. Ingested epochs keep their ingested id."
+
+      - name: selectfilegroups_disk
+        input_arguments: []
+        output_arguments:
+          - name: epochfiles_disk
+            type_python: "list[list[str]]"
+        decision_log: >
+          Exact match. Run-directory files first, then *_imecN files, each
+          sorted by name.
+
+      - name: rundirname
+        kind: static
+        input_arguments:
+          - name: sessionPath
+            type_matlab: "char"
+            type_python: "str"
+          - name: filename
+            type_matlab: "char"
+            type_python: "str"
+        output_arguments:
+          - name: id
+            type_python: "str"
+        decision_log: "Exact match."
 
   # =========================================================================
   # ndi.docs namespace — MATLAB documentation generation

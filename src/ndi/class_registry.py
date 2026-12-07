@@ -64,6 +64,7 @@ def _build_registry() -> dict[str, type]:
     from .setup.daq.reader.mfdaq.stimulus.vhlabvisspike2 import (
         ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2,
     )
+    from .setup.file.navigator.vhlab_np_imecdir import ndi_setup_file_navigator_vhlab_np_imecdir
     from .setup.file.navigator.vhprairie2p import ndi_setup_file_navigator_vhPrairie2p
 
     registry: dict[str, type] = {}
@@ -117,6 +118,9 @@ def _build_registry() -> dict[str, type]:
     )
     registry[ndi_setup_file_navigator_vhPrairie2p.NDI_FILENAVIGATOR_CLASS] = (
         ndi_setup_file_navigator_vhPrairie2p
+    )
+    registry[ndi_setup_file_navigator_vhlab_np_imecdir.NDI_FILENAVIGATOR_CLASS] = (
+        ndi_setup_file_navigator_vhlab_np_imecdir
     )
     # Custom lab-specific navigators mapped to epochdir until dedicated classes exist
     registry["ndi.setup.file.navigator.vhlab_np_epochdir"] = ndi_file_navigator_epochdir

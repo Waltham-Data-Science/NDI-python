@@ -167,8 +167,11 @@ class ndi_file_navigator_epochdir(ndi_file_navigator):
                 if fnmatch.fnmatch(f.name, pattern):
                     per_pattern[i].append(str(f))
                     continue
+                # MATLAB's '#' same-string symbol (vlt.file.findfilegroups)
+                # is treated as a wildcard, as the base navigator does; every
+                # file of an epoch comes from one directory anyway.
                 try:
-                    if re.search(matlab_to_python_regex(pattern), f.name):
+                    if re.search(matlab_to_python_regex(pattern.replace("#", ".*")), f.name):
                         per_pattern[i].append(str(f))
                 except re.error:
                     pass

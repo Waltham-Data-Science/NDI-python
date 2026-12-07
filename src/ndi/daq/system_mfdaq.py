@@ -170,6 +170,44 @@ class ndi_daq_system_mfdaq(ndi_daq_system):
             channeltype, channel, epochfiles, s0 + 1, s1 + 1
         )
 
+    def readevents(
+        self,
+        channeltype: str | list[str],
+        channel: int | list[int],
+        timeref_or_epoch: Any,
+        t0: float,
+        t1: float,
+    ) -> tuple:
+        """
+        Read events or markers of specified channels.
+
+        MATLAB equivalent: ndi.daq.system.mfdaq/readevents
+
+        [TIMESTAMPS, DATA] = READEVENTS(MYDEV, CHANNELTYPE, CHANNEL,
+        TIMEREF_OR_EPOCH, T0, T1)
+
+        TIMEREF_OR_EPOCH is either an ndi.time.timereference object
+        indicating the clock for T0, T1, or an epoch (number or id), which
+        indicates the data are to be read from that epoch. As in MATLAB, a
+        timereference is not handled yet and raises.
+
+        Args:
+            channeltype: Event channel type(s) ('event', 'marker', 'dep', ...)
+            channel: Channel number(s)
+            timeref_or_epoch: An epoch number (1-indexed) or epoch id, or a
+                timereference (not supported)
+            t0: Start time
+            t1: End time
+
+        Returns:
+            Tuple of (timestamps, data)
+        """
+        from ..time import ndi_time_timereference
+
+        if isinstance(timeref_or_epoch, ndi_time_timereference):
+            raise NotImplementedError("this function does not handle working with clocks yet.")
+        return self.readevents_epochsamples(channeltype, channel, timeref_or_epoch, t0, t1)
+
     def readevents_epochsamples(
         self,
         channeltype: str | list[str],

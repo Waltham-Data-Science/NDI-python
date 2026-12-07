@@ -514,6 +514,16 @@ classes:
           directories with only a partial match will stop enumerating
           them, which is the correct behavior but user-visible.
 
+          2026-12-07: the regex path now expands MATLAB's '#' same-string
+          symbol (vlt.file.findfilegroups) to '.*' before matching, as the
+          base navigator already does for its glob path. Without it no file
+          matched '#.nidq\.meta\>', so the vhlab vhneuropixelsGLX DAQ system
+          (whose patterns all start with '#') found no epochs in Python. Found
+          porting NDI-matlab vhlabNpImecdirTest (testLayoutsAreMutuallyExclusive,
+          tests/test_vhlabNpImecdir.py). The wildcard is looser than MATLAB's
+          same-string constraint; every file of an epochdir epoch is in one
+          directory, which is where the constraint mostly matters.
+
       - name: epochid
         input_arguments:
           - name: epoch_number
