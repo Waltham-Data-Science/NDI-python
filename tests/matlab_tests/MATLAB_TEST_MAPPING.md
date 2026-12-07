@@ -264,6 +264,7 @@ second copy. That is `tests/test_ontology_reexport.py`.
 
 | MATLAB File | Python Class | Key Tests |
 |------------|-------------|-----------|
+| `+util/TestExperimentTOC.m` | `TestExperimentTOC` (in `test_util_experimentTOC.py`) | `test_lists_files_with_sizes_and_nested_directories`, `test_hidden_entries_are_skipped`, `test_long_directories_are_summarized`, `test_out_file_matches_returned_lines`, `test_prints_when_asked` |
 | `+util/TestRehydrateJSONNanNull.m` | *(covered in TestTimestamp)* | — |
 | `+util/TestUnwrapTableCellContent.m` | *(covered in TestNameUtils)* | — |
 | `+util/getHexDiffFromFileObjTest.m` | *(not ported — hex diff is MATLAB-specific)* | — |
