@@ -918,6 +918,29 @@ class ndi_session(ABC):
     # ndi_probe and ndi_element Methods
     # =========================================================================
 
+    @staticmethod
+    def _probe_class_for_type(probe_type: str) -> type:
+        """The probe class for a probe type, from ``probetype2object.json``.
+
+        MATLAB builds each new probe with ndi.probe.fun.probestruct2probe,
+        which constructs the class the probe type map names. This does the
+        same for the types whose class exists here -- so far only the imaging
+        types, which map to ``ndi.probe.image``. Every other type still gets
+        the base ``ndi_probe``, as before: handing those their mapped class
+        (and raising for an unmapped type, as MATLAB does) is the rest of
+        probestruct2probe, which is recorded as deferred in
+        ``probe/ndi_matlab_python_bridge.yaml``.
+        """
+        from ..class_registry import get_class
+        from ..probe import getProbeTypeMap, ndi_probe
+
+        classname = getProbeTypeMap().get(probe_type, "")
+        if classname == "ndi.probe.image":
+            cls = get_class(classname)
+            if cls is not None:
+                return cls
+        return ndi_probe
+
     def getprobes(self, classmatch: str | None = None, **kwargs) -> list[Any]:
         """
         Get all probes in the session.
@@ -982,7 +1005,7 @@ class ndi_session(ABC):
                     found = True
                     break
             if not found:
-                probe = ndi_probe(
+                probe = self._probe_class_for_type(ps.get("type", ""))(
                     session=self,
                     name=ps.get("name", ""),
                     reference=ps.get("reference", 0),

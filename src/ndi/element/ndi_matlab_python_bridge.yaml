@@ -463,26 +463,26 @@ classes:
       (readtimeseries, samplerate, epoch handling) is inherited rather than
       restated. Name matches MATLAB exactly.
 
+  - name: image
+    type: class
+    matlab_path: "+ndi/+element/image.m"
+    matlab_last_sync_hash: "b11931b1"
+    python_path: "ndi/element/image.py"
+    python_class: "ndi_element_image"
+    inherits: "ndi.element"
+    decision_log: >
+      2026-12-15, synchronized with NDI-matlab b11931b1. The imaging
+      counterpart of ndi.element.timeseries. As in MATLAB's v1 it is
+      supported 'direct' only: readframes, readimages, readtimeseries,
+      samplerate, times2samples, samples2times, imagemetadata, linetimes
+      and pixeltimes forward to the underlying ndi.probe.image, and a
+      non-direct element raises. Frame indices, select_c and select_z are
+      0-based (see ndi.probe.image in src/ndi/probe/).
+
 # =========================================================================
 # Not-yet-ported MATLAB functions and classes
 # =========================================================================
 not_yet_ported:
-
-  - name: image
-    matlab_path: "+ndi/+element/image.m"
-    matlab_last_sync_hash: "2e6f3c35"
-    status: porting_deferred
-    decision_log: >
-      The imaging counterpart of ndi.element.timeseries: exposes
-      readframes / readimages, returning frames with each frame's time
-      through the epoch clock and syncgraph, and addressing frames by index
-      on a clockless ('no_time') stack.
-      Half of the same gap as ndi.probe.image, recorded in src/ndi/probe/.
-      Python has the daq layer under both -- ndi.daq.system.image and
-      ndi.daq.reader.image, recorded in src/ndi/daq/ -- so what is missing
-      is the element/probe pair on top, not the acquisition path. They land
-      together or not at all: an imaging dataset needs the element to read
-      frames and the probe to have produced it.
 
   - name: oneepoch_bkup
     matlab_path: "+ndi/+element/oneepoch_bkup.m"
