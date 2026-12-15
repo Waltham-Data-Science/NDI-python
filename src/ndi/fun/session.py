@@ -422,3 +422,24 @@ def _report_verbose(entry: dict[str, Any], doc_id: str) -> None:
         )
     if entry["documentDiff"]:
         print(f"File {entry['documentA_fname']} in document {doc_id} has a mismatch.")
+
+
+def name(S: Any) -> str:  # noqa: N803 - MATLAB's argument name
+    """A short name for an NDI session.
+
+    MATLAB equivalent: ndi.fun.session.name
+
+    Returns the reference of the ndi_session ``S``. If it has none, the name
+    of its folder is returned. (The folder is not used first because the
+    sessions of a dataset all report the folder of the dataset.)
+    """
+    import os
+
+    result = ""
+    try:
+        result = str(S.reference or "")
+    except Exception:  # noqa: BLE001 - as MATLAB's bare catch
+        result = ""
+    if not result:
+        result = os.path.basename(os.path.normpath(str(S.getpath())))
+    return result

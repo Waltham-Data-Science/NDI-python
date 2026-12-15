@@ -33,7 +33,7 @@ classes:
   - name: session
     type: class
     matlab_path: "+ndi/session.m"
-    matlab_last_sync_hash: "4930b5dd"
+    matlab_last_sync_hash: "2ef2fd0f"
     python_path: "ndi/session/session_base.py"
     python_class: "ndi_session"
 
@@ -287,7 +287,12 @@ classes:
         output_arguments:
           - name: ndi_session_obj
             type_python: "ndi_session"
-        decision_log: "Exact match."
+        decision_log: >
+          Exact match. NDI-matlab 2ef2fd0f (2026-12-08): adding a rule the
+          syncgraph already has no longer rewrites the syncgraph document,
+          because rewriting it deletes the documents that depend on it,
+          including the synchronization mappings of an ingested session.
+          Ported: the database is updated only if the number of rules grew.
 
       - name: syncgraph_rmrule
         input_arguments:

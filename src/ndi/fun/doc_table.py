@@ -1130,3 +1130,305 @@ epoch_table = epoch
 openminds_table = openminds
 treatment_table = treatment
 subject_summary = subject
+
+
+def roiElement(S: Any) -> tuple[pd.DataFrame, list[Any]]:  # noqa: N803 - MATLAB's argument name
+    """The ROI elements of a session and the imaging probe each one is on.
+
+    MATLAB equivalent: ndi.fun.docTable.roiElement
+
+    Returns ``(T, probes)``. ``probes`` is a list of the two-photon imaging
+    probes of the ndi_session ``S``. ``T`` has one row for each element of
+    type ``'roi'`` that is built on one of them, with the columns
+    ``'elementId'``, ``'elementName'``, ``'probeIndex'`` (the index of its
+    probe in ``probes``) and ``'subjectId'``.
+
+    Python-specific Notes:
+        ``probeIndex`` is 0-based: ``probes[row.probeIndex]`` is the probe.
+    """
+    _require_pandas()
+    from ndi.query import ndi_query
+
+    from .doc import dependencyValue
+
+    probes = S.getprobes(type="two-photon-imaging")
+    probe_ids = [p.id for p in probes]
+    docs = S.database_search(ndi_query("").isa("element") & (ndi_query("element.type") == "roi"))
+    rows = []
+    for doc in docs:
+        underlying = dependencyValue(doc, "underlying_element_id")
+        if underlying in probe_ids:
+            rows.append(
+                {
+                    "elementId": _doc_id(doc),
+                    "elementName": str(_props(doc).get("element", {}).get("name", "")),
+                    "probeIndex": probe_ids.index(underlying),
+                    "subjectId": dependencyValue(doc, "subject_id"),
+                }
+            )
+    T = pd.DataFrame(  # noqa: N806
+        rows, columns=["elementId", "elementName", "probeIndex", "subjectId"]
+    )
+    return T, probes
+
+
+def imageROI(S: Any, probe: Any, epoch: str) -> pd.DataFrame:  # noqa: N803
+    """The position and outline of the cells of an imaging probe in a recording.
+
+    MATLAB equivalent: ndi.fun.docTable.imageROI
+
+    Reads the 'imageROI' documents of the imaging probe ``probe`` of the
+    ndi_session ``S``. The result has one row per ROI element, with the
+    columns ``'elementId'``, ``'x'`` and ``'y'`` (the centre, in pixels; x is
+    the column and y is the row), ``'verticesX'`` and ``'verticesY'`` (the
+    outline), ``'present'``, and ``'fromEpoch'``. The position is that in the
+    recording ``epoch`` if the cell has an 'imageROI' document for it, and
+    otherwise that in another recording; ``'fromEpoch'`` says which.
+
+    Python-specific Notes:
+        Positions are as stored, in MATLAB's pixel coordinates (the centre of
+        the first pixel is (1, 1)); see ndi.fun.plot.fieldImage.
+    """
+    _require_pandas()
+    import numpy as np
+
+    from ndi.query import ndi_query
+
+    from .doc import dependencyValue
+
+    docs = S.database_search(
+        ndi_query("").isa("imageROI") & ndi_query("").depends_on("image_element_id", probe.id)
+    )
+    rows: dict[str, dict[str, Any]] = {}
+    for doc in docs:
+        element_id = dependencyValue(doc, "element_id")
+        epoch_here = str(_props(doc).get("epochid", {}).get("epochid", ""))
+        if element_id in rows:
+            if epoch_here != epoch or rows[element_id]["fromEpoch"] == epoch:
+                continue  # keep what we have
+        r = _props(doc).get("imageROI", {})
+        rows[element_id] = {
+            "elementId": element_id,
+            "x": float(r.get("centroid_x")),
+            "y": float(r.get("centroid_y")),
+            "verticesX": np.asarray(_as_list(r.get("vertices_x")), dtype=float).reshape(-1),
+            "verticesY": np.asarray(_as_list(r.get("vertices_y")), dtype=float).reshape(-1),
+            "present": r.get("present"),
+            "fromEpoch": epoch_here,
+        }
+    return pd.DataFrame(
+        list(rows.values()),
+        columns=["elementId", "x", "y", "verticesX", "verticesY", "present", "fromEpoch"],
+    )
+
+
+def imageFieldRegistration(S: Any) -> pd.DataFrame:  # noqa: N803
+    """The depth, offset and initial drift of each imaging recording of a session.
+
+    MATLAB equivalent: ndi.fun.docTable.imageFieldRegistration
+
+    Reads the 'imageFieldRegistration' documents of the ndi_session ``S``.
+    The result has one row per document, with the columns ``'probeId'`` (the
+    imaging probe), ``'epochid'``, ``'groupName'`` (the stack),
+    ``'referenceEpochid'``, ``'depth'``, ``'offsetX'``, ``'offsetY'``,
+    ``'driftX'``, ``'driftY'`` (the initial drift) and
+    ``'hasDriftCorrection'``.
+
+    A cell at X in the 'imageROI' documents of a recording is at X - driftX
+    in the first frame of that recording, and at X - driftX - offsetX in the
+    coordinates of the stack.
+
+    The result has no rows if the session has no such documents, or if the
+    document type is not installed.
+    """
+    _require_pandas()
+    from ndi.query import ndi_query
+
+    from .doc import dependencyValue
+
+    try:
+        docs = S.database_search(ndi_query("").isa("imageFieldRegistration"))
+    except Exception:  # noqa: BLE001 - as MATLAB's bare catch
+        docs = []
+    rows = []
+    for doc in docs:
+        r = _props(doc).get("imageFieldRegistration", {})
+        rows.append(
+            {
+                "probeId": dependencyValue(doc, "image_element_id"),
+                "epochid": str(_props(doc).get("epochid", {}).get("epochid", "")),
+                "groupName": str(r.get("group_name", "")),
+                "referenceEpochid": str(r.get("reference_epochid", "")),
+                "depth": _nan_float(r.get("depth")),
+                "offsetX": _nan_float(r.get("offset_x")),
+                "offsetY": _nan_float(r.get("offset_y")),
+                "driftX": _nan_float(r.get("initial_drift_x")),
+                "driftY": _nan_float(r.get("initial_drift_y")),
+                "hasDriftCorrection": bool(r.get("has_drift_correction")),
+            }
+        )
+    return pd.DataFrame(
+        rows,
+        columns=[
+            "probeId",
+            "epochid",
+            "groupName",
+            "referenceEpochid",
+            "depth",
+            "offsetX",
+            "offsetY",
+            "driftX",
+            "driftY",
+            "hasDriftCorrection",
+        ],
+    )
+
+
+def subjectAge(S: Any) -> pd.DataFrame:  # noqa: N803 - MATLAB's argument name
+    """The subjects of a session, with date of birth, experiment date and age.
+
+    MATLAB equivalent: ndi.fun.docTable.subjectAge
+
+    The result has one row for each 'subject' document of the ndi_session
+    ``S``, with the columns:
+
+    - ``subjectId``: the id of the subject document
+    - ``subjectName``: its local identifier (e.g. ``'f576@fitzpatricklab.org'``)
+    - ``dateOfBirth``: the string of its 'date of birth' measurement (``''``
+      if none)
+    - ``experimentDate``: the string of its 'non-survival experiment time'
+      treatment (``''`` if none)
+    - ``ageDays``: experimentDate minus dateOfBirth, in days (NaN if either
+      is missing or is not a yyyy-MM-dd date)
+    - ``eyeOpeningDate``: the string of its eye opening treatment (natural or
+      premature; ``''`` if none)
+    - ``daysEyesOpen``: experimentDate minus eyeOpeningDate, in days. It is 0
+      for eyes that were opened on the day of the experiment.
+    """
+    _require_pandas()
+    from ndi.query import ndi_query
+
+    docs = S.database_search(ndi_query("").isa("subject"))
+    subject_id = [_doc_id(d) for d in docs]
+    subject_name = [str(_props(d).get("subject", {}).get("local_identifier", "")) for d in docs]
+
+    measurements = S.database_search(ndi_query("").isa("measurement"))
+    treatments = S.database_search(ndi_query("").isa("treatment"))
+    date_of_birth = _fill_by_subject(measurements, "measurement", "date of birth", subject_id)
+    experiment_date = _fill_by_subject(
+        treatments, "treatment", "non-survival experiment time", subject_id
+    )
+    eye_opening_date = _fill_by_subject(treatments, "treatment", "eye opening", subject_id)
+
+    return pd.DataFrame(
+        {
+            "subjectId": subject_id,
+            "subjectName": subject_name,
+            "dateOfBirth": date_of_birth,
+            "experimentDate": experiment_date,
+            "ageDays": [_days_between(a, b) for a, b in zip(date_of_birth, experiment_date)],
+            "eyeOpeningDate": eye_opening_date,
+            "daysEyesOpen": [
+                _days_between(a, b) for a, b in zip(eye_opening_date, experiment_date)
+            ],
+        },
+        columns=[
+            "subjectId",
+            "subjectName",
+            "dateOfBirth",
+            "experimentDate",
+            "ageDays",
+            "eyeOpeningDate",
+            "daysEyesOpen",
+        ],
+    )
+
+
+def subjectAgeAcrossSessions(sessions: Any) -> pd.DataFrame:
+    """The subjects of several sessions, with their ages.
+
+    MATLAB equivalent: ndi.fun.docTable.subjectAgeAcrossSessions
+
+    ``sessions`` is an ndi_dataset or a list of ndi_session objects (see
+    ndi.fun.dataset.sessions). The result has one row for each subject of
+    each session: the columns of :func:`subjectAge` plus ``'sessionIndex'``
+    (the index in ``sessions``), ``'sessionName'`` (the reference of the
+    session) and ``'sessionId'``.
+
+    Python-specific Notes:
+        ``sessionIndex`` is 0-based: ``sessions[row.sessionIndex]`` is the
+        session.
+    """
+    _require_pandas()
+    from .dataset import sessions as open_sessions
+    from .session import name as session_name
+
+    session_list = open_sessions(sessions)
+    parts = []
+    for i, session in enumerate(session_list):
+        t = subjectAge(session)
+        t["sessionIndex"] = i
+        t["sessionName"] = session_name(session)
+        t["sessionId"] = session.id()
+        parts.append(t)
+    if not parts:
+        return pd.DataFrame(
+            columns=[
+                "subjectId",
+                "subjectName",
+                "dateOfBirth",
+                "experimentDate",
+                "ageDays",
+                "eyeOpeningDate",
+                "daysEyesOpen",
+                "sessionIndex",
+                "sessionName",
+                "sessionId",
+            ]
+        )
+    return pd.concat(parts, ignore_index=True)
+
+
+def _as_list(value: Any) -> list[Any]:
+    """A stored vector as a list (a scalar becomes one element, None none)."""
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value]
+
+
+def _nan_float(value: Any) -> float:
+    """A stored number as a float; a missing one (JSON null) as NaN."""
+    if value is None or value == []:
+        return float("nan")
+    return float(value)
+
+
+def _fill_by_subject(
+    docs: list[Any], field: str, name_part: str, subject_id: list[str]
+) -> list[str]:
+    """The string value of the documents whose name contains NAME_PART, per subject."""
+    from .doc import dependencyValue
+
+    values = [""] * len(subject_id)
+    for doc in docs:
+        p = _props(doc).get(field, {})
+        if name_part not in str(p.get("name", "")).lower():
+            continue
+        subject = dependencyValue(doc, "subject_id")
+        if subject in subject_id:
+            values[subject_id.index(subject)] = str(p.get("string_value", ""))
+    return values
+
+
+def _days_between(first: str, second: str) -> float:
+    """SECOND minus FIRST in days, both yyyy-MM-dd; NaN if either is not."""
+    from datetime import datetime
+
+    try:
+        a = datetime.strptime(first.strip(), "%Y-%m-%d")
+        b = datetime.strptime(second.strip(), "%Y-%m-%d")
+    except (ValueError, AttributeError):
+        return float("nan")
+    return float((b - a).days)

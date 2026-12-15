@@ -458,3 +458,43 @@ def readImageStack(
 
 # Backward-compatible alias
 read_image_stack = readImageStack
+
+
+def meanImage(
+    probe: Any,
+    epoch: str,
+    *,
+    NumFrames: int = 50,  # noqa: N803 - MATLAB's option name
+    Channel: int = 1,  # noqa: N803 - MATLAB's option name
+) -> np.ndarray:
+    """A reference image of a two-photon imaging field, read from NDI.
+
+    MATLAB equivalent: ndi.fun.data.meanImage
+
+    Reads the first frames of the recording ``epoch`` (for example
+    ``'t00004'``) of the NDI imaging probe ``probe`` (an ndi_probe_image) and
+    returns their mean as a 2-D array of floats with one row per image row.
+
+    Args:
+        probe: The imaging probe.
+        epoch: The epoch id of the recording.
+        NumFrames: The number of frames to average, from the start of the
+            recording (default 50).
+        Channel: The channel to read, counted from 1 as in MATLAB
+            (default 1).
+
+    Returns:
+        ``(Y, X)`` float array.
+    """
+    if NumFrames < 1 or Channel < 1:
+        raise ValueError("NumFrames and Channel must be positive integers.")
+    n = min(int(NumFrames), int(probe.numframes(epoch)))
+    # frame indices are 0-based in this port; the channel is counted from 1
+    t = probe.samples2times(epoch, [0, n - 1])
+    slack = 1e-6  # so that rounding does not drop the first or last frame
+    frames, _, _ = probe.readframes(
+        epoch, float(t[0]) - slack, float(t[1]) + slack, select_c=[int(Channel) - 1]
+    )
+    # frames are (Y, X, C, Z, T)
+    frames = np.asarray(frames, dtype=float)
+    return frames[:, :, 0, 0, :].mean(axis=2)

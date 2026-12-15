@@ -364,3 +364,46 @@ def vstack(
 identify_matching_rows = identifyMatchingRows
 identify_valid_rows = identifyValidRows
 move_columns_left = moveColumnsLeft
+
+
+def shiftPositions(T: pd.DataFrame, shiftX: Any, shiftY: Any) -> pd.DataFrame:  # noqa: N803
+    """Shift the centres and outlines of a table of cells.
+
+    MATLAB equivalent: ndi.fun.table.shiftPositions
+
+    Subtracts ``shiftX`` from the columns ``'x'`` and ``'verticesX'`` of the
+    table ``T`` and ``shiftY`` from ``'y'`` and ``'verticesY'``. ``shiftX``
+    and ``shiftY`` are scalars or have one value per row. NaN shifts are
+    treated as 0.
+
+    Returns:
+        A new DataFrame; ``T`` is not changed.
+    """
+    _require_pandas()
+    import numpy as np
+
+    n = len(T)
+
+    def per_row(shift: Any, label: str) -> np.ndarray:
+        values = np.atleast_1d(np.asarray(shift, dtype=float)).reshape(-1)
+        if values.size == 1:
+            values = np.repeat(values, n)
+        if values.size != n:
+            raise ValueError(f"{label} must be a scalar or have one value per row ({n}).")
+        return np.where(np.isnan(values), 0.0, values)
+
+    sx, sy = per_row(shiftX, "shiftX"), per_row(shiftY, "shiftY")
+    out = T.copy()
+    out["x"] = np.asarray(T["x"], dtype=float) - sx
+    out["y"] = np.asarray(T["y"], dtype=float) - sy
+    vx, vy = [], []
+    for i in range(n):
+        x_here = np.asarray(T["verticesX"].iloc[i], dtype=float)
+        y_here = np.asarray(T["verticesY"].iloc[i], dtype=float)
+        if x_here.size:
+            x_here, y_here = x_here - sx[i], y_here - sy[i]
+        vx.append(x_here)
+        vy.append(y_here)
+    out["verticesX"] = vx
+    out["verticesY"] = vy
+    return out

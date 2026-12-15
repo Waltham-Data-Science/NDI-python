@@ -139,9 +139,16 @@ classes:
   - name: epochset
     type: class
     matlab_path: "+ndi/+epoch/epochset.m"
-    matlab_last_sync_hash: "fe64a9f5"
+    matlab_last_sync_hash: "f8caa792"
     python_path: "ndi/epoch/epochset.py"
     python_class: "ndi_epoch_epochset"
+    decision_log: >
+      Re-examined against NDI-matlab f8caa792 (2026-12-08). Its only change
+      is in the private helper that expands a cached, sparse-compressed
+      epoch graph: an epoch graph has no 'nodes' field, and copying one
+      failed. This port keeps the cached graph as it was built (cost and
+      mapping arrays, no sparse compression), so it has no such helper and
+      nothing follows here.
 
     methods:
       # --- Abstract methods ---

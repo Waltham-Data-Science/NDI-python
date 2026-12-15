@@ -210,3 +210,31 @@ def diff(
         or report["fileDifferences"]
     )
     return report
+
+
+def sessions(D: Any) -> list[Any]:  # noqa: N803 - MATLAB's argument name
+    """Open every session of an NDI dataset.
+
+    MATLAB equivalent: ndi.fun.dataset.sessions
+
+    Returns a list with the ndi_session of each session of the ndi_dataset
+    ``D``, in the order of ``D.session_list()``. If ``D`` is already a list of
+    ndi_session objects, it is returned as it is.
+
+    Args:
+        D: An ndi_dataset, or a list (or tuple) of ndi_session objects.
+
+    Returns:
+        List of ndi_session objects.
+
+    Raises:
+        TypeError: ``D`` is neither a dataset nor a list of sessions.
+    """
+    from ndi.dataset import ndi_dataset
+
+    if isinstance(D, (list, tuple)):
+        return list(D)
+    if not isinstance(D, ndi_dataset):
+        raise TypeError("Expected an ndi.dataset or a list of ndi.session objects.")
+    _, id_list, *_ = D.session_list()
+    return [D.open_session(session_id) for session_id in id_list]

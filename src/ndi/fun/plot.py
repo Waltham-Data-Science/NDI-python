@@ -381,3 +381,108 @@ def plot_extracellular_spikeshapes(
         plt.axis([x_axis[0], x_axis[1], y_axis[0], y_axis[1]])
 
     return g
+
+
+def fieldImage(
+    ax: Any,
+    im: np.ndarray,
+    *,
+    ImageRange: tuple[float, float] = (1, 99.5),  # noqa: N803 - MATLAB's option name
+    Offset: tuple[float, float] = (0, 0),  # noqa: N803 - MATLAB's option name
+) -> Any:
+    """Show a reference image of an imaging field in gray, in true color.
+
+    MATLAB equivalent: ndi.fun.plot.fieldImage
+
+    Shows the matrix ``im`` in the matplotlib axes ``ax`` as a gray image,
+    with the pixel grid as the coordinates (x is the column, y is the row, y
+    increases downward), so that symbols can be drawn on top. The image is
+    drawn in true color, so the color map of the axes stays free for a color
+    bar.
+
+    Args:
+        ax: A matplotlib Axes.
+        im: ``(rows, columns)`` array.
+        ImageRange: The percentiles of ``im`` shown as black and white.
+        Offset: Draw the image shifted: the pixel at column c and row r is
+            drawn at ``x = c - Offset[0]`` and ``y = r - Offset[1]``.
+
+    Returns:
+        The matplotlib AxesImage.
+
+    Python-specific Notes:
+        Pixel coordinates are MATLAB's: the centre of the first pixel is at
+        (1, 1), not (0, 0). The positions NDI stores for cells (the
+        'imageROI' documents) are in those coordinates, so they land on the
+        right pixels without a shift.
+    """
+    im = np.asarray(im, dtype=float)
+    if im.ndim != 2:
+        raise ValueError("im must be a 2-D array.")
+    v = np.sort(im[~np.isnan(im)])
+
+    def at_percentile(p: float) -> float:
+        # MATLAB: v(max(1, round(p/100 * numel(v)))), round half away from zero
+        k = max(1, int(np.floor(p / 100 * v.size + 0.5)))
+        return float(v[min(k, v.size) - 1])
+
+    lo, hi = at_percentile(ImageRange[0]), at_percentile(ImageRange[1])
+    if hi <= lo:
+        hi = lo + 1
+    scaled = np.clip((im - lo) / (hi - lo), 0, 1)
+    rows, cols = im.shape
+    h = ax.imshow(
+        np.repeat(scaled[:, :, None], 3, axis=2),
+        extent=(
+            0.5 - Offset[0],
+            cols + 0.5 - Offset[0],
+            rows + 0.5 - Offset[1],
+            0.5 - Offset[1],
+        ),
+        interpolation="nearest",
+        aspect="equal",
+    )
+    ax.set_xticks([])
+    ax.set_yticks([])
+    return h
+
+
+def roiOutlines(
+    ax: Any,
+    verticesX: Any,  # noqa: N803 - MATLAB's argument name
+    verticesY: Any,  # noqa: N803 - MATLAB's argument name
+    *,
+    Color: tuple[float, float, float] = (0, 0.6, 1),  # noqa: N803 - MATLAB's option name
+    LineWidth: float = 0.5,  # noqa: N803 - MATLAB's option name
+) -> list[Any]:
+    """Draw the outlines of cells on an image.
+
+    MATLAB equivalent: ndi.fun.plot.roiOutlines
+
+    Draws, in the matplotlib axes ``ax``, the closed outline of each cell.
+    ``verticesX`` and ``verticesY`` are sequences with the coordinates of the
+    outline of each cell (empty entries are skipped).
+
+    Args:
+        ax: A matplotlib Axes.
+        verticesX: One array of x coordinates per cell.
+        verticesY: One array of y coordinates per cell.
+        Color: The color of the outlines.
+        LineWidth: The width of the lines.
+
+    Returns:
+        The list of matplotlib Line2D objects drawn.
+    """
+    if LineWidth <= 0:
+        raise ValueError("LineWidth must be positive.")
+    h: list[Any] = []
+    for vx, vy in zip(list(verticesX), list(verticesY)):
+        vx = np.asarray(vx, dtype=float).reshape(-1)
+        vy = np.asarray(vy, dtype=float).reshape(-1)
+        if vx.size == 0:
+            continue
+        (line,) = ax.plot(
+            np.append(vx, vx[0]), np.append(vy, vy[0]), "-", color=Color, linewidth=LineWidth
+        )
+        h.append(line)
+    return h

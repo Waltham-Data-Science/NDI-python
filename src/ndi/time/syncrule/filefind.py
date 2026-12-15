@@ -13,6 +13,7 @@ MATLAB equivalent: src/ndi/+ndi/+time/+syncrule/filefind.m
 from __future__ import annotations
 
 import os
+import warnings
 from typing import Any
 
 from ..syncrule_base import ndi_time_syncrule
@@ -161,7 +162,15 @@ class ndi_time_syncrule_filefind(ndi_time_syncrule):
             # Look for sync file in epochnode_a's files
             syncdata = _find_and_read_syncfile(files_a, syncfilename)
             if syncdata is None:
-                raise FileNotFoundError(f"No file matched {syncfilename}.")
+                # These two epochs have no synchronization file, so this rule
+                # cannot link them. Other epochs are not affected.
+                warnings.warn(
+                    f"No file matched {syncfilename} for epochs "
+                    f"{epochnode_a.get('epoch_id', '')} and {epochnode_b.get('epoch_id', '')}; "
+                    "they are not synchronized by this rule.",
+                    stacklevel=2,
+                )
+                return None, None
             shift, scale = syncdata
             return 1.0, ndi_time_timemapping([scale, shift])
 
@@ -169,7 +178,15 @@ class ndi_time_syncrule_filefind(ndi_time_syncrule):
             # Look for sync file in epochnode_b's files
             syncdata = _find_and_read_syncfile(files_b, syncfilename)
             if syncdata is None:
-                raise FileNotFoundError(f"No file matched {syncfilename}.")
+                # These two epochs have no synchronization file, so this rule
+                # cannot link them. Other epochs are not affected.
+                warnings.warn(
+                    f"No file matched {syncfilename} for epochs "
+                    f"{epochnode_a.get('epoch_id', '')} and {epochnode_b.get('epoch_id', '')}; "
+                    "they are not synchronized by this rule.",
+                    stacklevel=2,
+                )
+                return None, None
             shift, scale = syncdata
             # Reverse the mapping: if T2 = shift + scale*T1,
             # then T1 = -shift/scale + (1/scale)*T2

@@ -97,7 +97,7 @@ classes:
   - name: filefind
     type: class
     matlab_path: "+ndi/+time/+syncrule/filefind.m"
-    matlab_last_sync_hash: "85b35859"
+    matlab_last_sync_hash: "5649eb2a"
     python_path: "ndi/time/syncrule/filefind.py"
     python_class: "ndi_time_syncrule_filefind"
     inherits: "ndi.time.syncrule"
@@ -157,6 +157,11 @@ classes:
           - name: mapping
             type_python: "ndi_time_timemapping | None"
         decision_log: >
+          NDI-matlab 5649eb2a (2026-12-08): when the two epochs share
+          enough files but none of them is the sync file, apply warns and
+          returns no cost and no mapping, so that pair is left unlinked and
+          other epochs are not affected; it used to raise. Ported: the
+          FileNotFoundError is now a warning and (None, None).
           Exact match. Returns (1.0, identity_mapping) if all
           file patterns match in both epochs. Returns (None, None)
           otherwise. Supports match types: exact, contains, regex,

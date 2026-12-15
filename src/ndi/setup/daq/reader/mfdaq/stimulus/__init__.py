@@ -12,9 +12,11 @@ from .nielsenvisneuropixelsglx import (
 )
 from .vhaudreybpod import ndi_setup_daq_reader_mfdaq_stimulus_VHAudreyBPod
 from .vhlabvisspike2 import ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2
+from .vhlabvisspike2nosmr import ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2nosmr
 
 __all__ = [
     "ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2",
+    "ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2nosmr",
     "ndi_setup_daq_reader_mfdaq_stimulus_nielsenvisintan",
     "ndi_setup_daq_reader_mfdaq_stimulus_nielsenvisneuropixelsglx",
     "ndi_setup_daq_reader_mfdaq_stimulus_VHAudreyBPod",
