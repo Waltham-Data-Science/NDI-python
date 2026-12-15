@@ -15,8 +15,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+
 from ....time.clocktype import ndi_time_clocktype
-from . import ndi_daq_reader_image
+from . import _numpy_dtype, ndi_daq_reader_image
 
 __all__ = ["ndi_daq_reader_image_ndr"]
 
@@ -77,8 +79,9 @@ class ndi_daq_reader_image_ndr(ndi_daq_reader_image):
         r = self._get_ndr_reader()
         if frameind is None:
             frameind = list(range(self.numframes(epochfiles)))
-        # NDI-python frame indices are 0-based; NDR's are 1-based.
-        return r.frametimes(epochfiles, [i + 1 for i in frameind], 1)
+        # NDI-python frame indices are 0-based; NDR's are 1-based. NDR takes
+        # (epochstreams, epoch_select, frameind), in that order.
+        return r.frametimes(epochfiles, 1, [int(i) + 1 for i in frameind])
 
     def readframes(
         self,
@@ -90,12 +93,20 @@ class ndi_daq_reader_image_ndr(ndi_daq_reader_image):
         r = self._get_ndr_reader()
         if frameind is None:
             frameind = list(range(self.numframes(epochfiles)))
+        frameind = [int(i) for i in frameind]
+        if not frameind:
+            # NDR reads an empty index list as "every frame"; here it means
+            # none, as in readframes_ingested.
+            sz = [int(v) for v in self.framesize(epochfiles)]
+            return np.zeros(
+                (sz[0], sz[1], sz[2], 1, 0), dtype=_numpy_dtype(self.datatype(epochfiles))
+            )
         return r.readframes(
             epochfiles,
-            [i + 1 for i in frameind],
             1,
-            select_c=None if select_c is None else [c + 1 for c in select_c],
-            select_z=None if select_z is None else [z + 1 for z in select_z],
+            [i + 1 for i in frameind],
+            SelectC=None if select_c is None else [int(c) + 1 for c in select_c],
+            SelectZ=None if select_z is None else [int(z) + 1 for z in select_z],
         )
 
     def getchannelsepoch(self, epochfiles: list[str]) -> list[dict[str, Any]]:

@@ -1162,12 +1162,15 @@ classes:
   - name: preferences
     type: class
     matlab_path: "+ndi/preferences.m"
-    matlab_last_sync_hash: "0be6cfed3"
+    matlab_last_sync_hash: "7fb47da2"
     python_path: "ndi/preferences.py"
     python_class: "ndi_preferences"
     inherits: ""
 
     decision_log: >
+      2026-12-15: NDI-matlab 7fb47da2 adds Ingestion.Image.Segment_Size
+      (50e6) and Ingestion.Image.Segment_Codec ('blosc-zstd'), ported with
+      the same keys and defaults.
       2026-11-21: NDI-matlab 0be6cfed3 adds Cloud.Upload.Max_File_Batch_Count
       (2000), ported with the same key and default.
       matlab and python both persist to ~/.ndi/NDI_Preferences.json on

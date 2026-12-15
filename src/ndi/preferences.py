@@ -289,6 +289,35 @@ class ndi_preferences:
             "NDI_FROM_MATLAB=1, the console script itself drops MATLAB's "
             "library paths before loading anything.",
         )
+        # The same keys, defaults and meaning as NDI-matlab's (they share the
+        # preferences file), so an epoch ingested by either language is laid
+        # out the same way.
+        self._add_item(
+            "Ingestion",
+            "Image",
+            "Segment_Size",
+            50e6,
+            "float",
+            "Target size in bytes, before compression, of one segment file of "
+            "ingested image frames (default 50 MB). Each image epoch is stored as "
+            "a series of segments of this size, so reading a few frames opens "
+            "(and, for a cloud dataset, downloads) only the segments that hold "
+            "them. A frame bigger than this gets a segment to itself. 0 stores "
+            "every frame of an epoch in one uncompressed file, as NDI did before "
+            "segments. Applies to epochs ingested after the change.",
+        )
+        self._add_item(
+            "Ingestion",
+            "Image",
+            "Segment_Codec",
+            "blosc-zstd",
+            "str",
+            "How segments of ingested image frames are compressed: 'blosc-zstd' "
+            "(lossless; uses the numcodecs package) or 'raw' (no compression). If "
+            "'blosc-zstd' cannot be used when an epoch is ingested, a warning is "
+            "given and that epoch is stored 'raw'. Applies to epochs ingested "
+            "after the change.",
+        )
         # Jobs.KeepComputerAwake is the key NDI-matlab registers, so one
         # setting governs jobs run by either language.
         self._add_item(
