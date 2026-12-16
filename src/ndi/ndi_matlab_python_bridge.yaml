@@ -1352,7 +1352,7 @@ not_applicable:
   # =========================================================================
   - name: setup
     matlab_path: "+ndi/+setup/"
-    matlab_last_sync_hash: "bf4d7ed"
+    matlab_last_sync_hash: "73848023"
     python_path: "ndi/setup/"
     status: ported
     decision_log: >
@@ -1433,6 +1433,32 @@ not_applicable:
       port vhspike2SyncTest.m and vhlabNpImecdirTest.m. MATLAB's
       ndi.setup.DaqSystemConfiguration.fromLabDevice has no Python port, so
       those tests read the JSON directly.
+
+      Re-examined against NDI-matlab 73848023 (VH-Lab/NDI-matlab#1370, #1401
+      and #1410: the Fitzpatrick-lab-era two-photon tools and the importer
+      for the dataset of Li et al. 2008). PORTED: fitzpatricklab.m, as
+      ndi.setup.fitzpatricklab(session), a seventh entry in LAB_WRAPPERS,
+      with ndi_common/daq_systems/fitzpatricklab and
+      ndi_common/sync_rules/fitzpatricklab copied as is; the stimulus reader
+      vhlabvisspike2nosmr and the two changes to vhlabvisspike2 (their own
+      entries are in ndi/setup/daq/reader/mfdaq/stimulus/). NOT PORTED, by
+      decision: everything under +ndi/+setup/+conv/+vhlab -- the Li 2008
+      importer (importLi2008Study, importLi2008Experiment,
+      li2008ExperimentTable, li2008TreatmentTable,
+      removeDuplicateOpenMindsDocs, the progress-bar helpers), the
+      +twophoton tools (importStackROIs, importStackResponses,
+      importStackRegistration, importLegacyOriDirFits,
+      makeStimulusPresentationDocs, writeFrameSyncFiles,
+      writeStimTimesMappings, checkIngestion, checkStackROISync,
+      plotROIWithStimuli) and tgzEpochDirectories. They convert one lab's
+      raw experiment directories, which exist in one place, and read
+      analyzetpstack .mat files through vhlab-TwoPhoton-matlab, which has
+      no Python counterpart. The import was done once in MATLAB and its
+      result is published (NDI Cloud dataset 6b200d6e2888f67b79869fe5).
+      What Python needs is to READ that result, and that is ported: the
+      document types, the reader class above, ndi.probe.image, the
+      segmented image reader and the ndi.fun helpers. This matches the
+      standing decision above for the rest of +conv/+vhlab.
 
   # =========================================================================
   # ndi.setup.file.navigator.vhlab_np_imecdir

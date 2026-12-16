@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import logging
 import os
+import warnings
 
 import numpy as np
 
@@ -189,6 +190,18 @@ class ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2(ndi_daq_reader_mfdaq_ce
             mapping = _load_mapping(mappingfile2)
             mti = [mti[k] for k in mapping]
 
+        if len(stimtimes) == 0 and len(mti) > 0:
+            # Spike2 recorded no stimulus triggers for this epoch (the run was
+            # not recorded), so the epoch has no stimulus events.
+            warnings.warn(
+                f"No stimulus triggers in stimtimes.txt in {dirname}; "
+                "the epoch has no stimulus events.",
+                stacklevel=2,
+            )
+            mti = []
+            stimid = np.zeros(0)
+            frametimes = []
+
         if len(mti) != len(stimtimes):
             raise ValueError(
                 "Error: The number of stim triggers present in the stimtimes.txt file "
@@ -285,8 +298,13 @@ class ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2(ndi_daq_reader_mfdaq_ce
                         else np.array([])
                     )
                 elif ch == 2:  # vertical refresh
-                    vbfile = epochfiles[fnames.index("verticalblanking")]
-                    ts = np.loadtxt(vbfile, ndmin=1, dtype=float).ravel()
+                    if "verticalblanking" in fnames:
+                        vbfile = epochfiles[fnames.index("verticalblanking")]
+                        ts = np.loadtxt(vbfile, ndmin=1, dtype=float).ravel()
+                    else:
+                        # the epoch has no record of the vertical refresh
+                        # (older experiments)
+                        ts = np.array([])
                 elif ch == 3:  # background trigger, simulated
                     ts = stimsetuptimes.copy()
                 else:

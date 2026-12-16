@@ -19,14 +19,51 @@ classes:
   # =========================================================================
   # ndi.setup.daq.reader.mfdaq.stimulus.vhlabvisspike2
   # =========================================================================
+  - name: vhlabvisspike2nosmr
+    type: class
+    matlab_path: "+ndi/+setup/+daq/+reader/+mfdaq/+stimulus/vhlabvisspike2nosmr.m"
+    matlab_last_sync_hash: "25da824d"
+    python_path: "ndi/setup/daq/reader/mfdaq/stimulus/vhlabvisspike2nosmr.py"
+    python_class: "ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2nosmr"
+    inherits: "ndi.setup.daq.reader.mfdaq.stimulus.vhlabvisspike2"
+    decision_log: >
+      2026-12-15, synchronized with NDI-matlab 25da824d. vhlabvisspike2 for
+      epochs whose Spike2 data file was not kept: t0_t1 is [0, t1] with t1
+      the latest time in stimtimes.txt (stimulus and frame times), the
+      clear time of the last stimulus from stims.mat, and
+      twophotontimes.txt when present; spike2data.smr is never opened.
+      Everything else is inherited. It is the stimulus reader of the
+      fitzpatricklab DAQ systems, so a session imported from that era (the
+      Li et al. 2008 dataset) names it in its DAQ reader document; without
+      the class, loading that session's DAQ systems raised. Registered in
+      ndi.class_registry. read_stimtimes_txt and getstimscript come from
+      vhlib.StimDecode, as in the parent.
+
+    methods:
+      - name: t0_t1
+        input_arguments:
+          - name: epochfiles
+            type_python: "list[str]"
+        output_arguments:
+          - name: t0t1
+            type_python: "list[tuple[float, float]]"
+        decision_log: "Exact match."
+
   - name: vhlabvisspike2
     type: class
     matlab_path: "+ndi/+setup/+daq/+reader/+mfdaq/+stimulus/vhlabvisspike2.m"
-    matlab_last_sync_hash: "3c80bc32b"
+    matlab_last_sync_hash: "68c2c892"
     python_path: "ndi/setup/daq/reader/mfdaq/stimulus/vhlabvisspike2.py"
     python_class: "ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2"
     inherits: "ndi.daq.reader.mfdaq.cedspike2"
     decision_log: >
+      2026-12-15, re-examined against NDI-matlab 68c2c892. Two changes, both
+      ported: (1) an epoch whose stimtimes.txt holds no stimulus trigger
+      while stims.mat lists stimuli (Spike2 did not record the run) now has
+      no stimulus events and gives a warning, where the count check raised;
+      (2) an epoch with no verticalblanking file returns no vertical
+      refresh events (e2) instead of failing -- older experiments have no
+      such file.
       Examined against NDI-matlab fe64a9f53 (the file's last-touching commit
       on main) on 2026-11-02. UNTIL NOW THE PORT HAD NO STIMULUS DECODING: it
       was a bare subclass of the CED Spike2 reader, so mk1-mk3 and e1-e3 --

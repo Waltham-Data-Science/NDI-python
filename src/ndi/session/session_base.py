@@ -663,7 +663,14 @@ class ndi_session(ABC):
         if self._syncgraph is None:
             self._syncgraph = ndi_time_syncgraph(self)
 
+        num_rules_before = len(self._syncgraph.rules)
         self._syncgraph.add_rule(rule)
+        if len(self._syncgraph.rules) == num_rules_before:
+            # The rule was already part of the syncgraph, so there is nothing
+            # to store. Rewriting the syncgraph document here would delete the
+            # documents that depend on it, including the synchronization
+            # mappings of an ingested session.
+            return self
         self._update_syncgraph_in_db()
         return self
 

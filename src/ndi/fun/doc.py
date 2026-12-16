@@ -666,3 +666,33 @@ probe_locations_for_probes = probeLocations4probes
 probe_locations4probes_legacy = probeLocations4probes
 ontology_table_row_vars = ontologyTableRowVars
 get_doc_types = getDocTypes
+
+
+def dependencyValue(doc: Any, name: str) -> str:
+    """The value of a named dependency of an ndi_document, or '' if it has none.
+
+    MATLAB equivalent: ndi.fun.doc.dependencyValue
+
+    Returns the id that the ndi_document ``doc`` lists for its dependency
+    ``name`` (for example ``'element_id'``). Unlike the method of the
+    document, this does not raise if ``doc`` has no dependency with that
+    name; the result is then ``''``.
+
+    Args:
+        doc: An ndi_document (or a dict of document properties).
+        name: The name of the dependency.
+
+    Returns:
+        The id, or ``''``.
+    """
+    props = doc.document_properties if hasattr(doc, "document_properties") else doc
+    deps = props.get("depends_on") if isinstance(props, dict) else None
+    if deps is None:
+        return ""
+    if isinstance(deps, dict):  # MATLAB writes a single dependency as a struct
+        deps = [deps]
+    for dep in deps:
+        if isinstance(dep, dict) and dep.get("name") == name:
+            value = dep.get("value", "")
+            return value if isinstance(value, str) else ""
+    return ""

@@ -2149,6 +2149,297 @@ functions:
       concat resets the index. Nothing to port.
 
 # =========================================================================
+# Functions — imaging tables and plot helpers
+# MATLAB: +ndi/+fun/+data/meanImage.m, +dataset/sessions.m,
+#         +doc/dependencyValue.m, +docTable/{roiElement,imageROI,
+#         imageFieldRegistration,subjectAge,subjectAgeAcrossSessions}.m,
+#         +plot/{fieldImage,roiOutlines}.m, +session/name.m,
+#         +table/shiftPositions.m
+#
+# Added in NDI-matlab 60d45f6c (VH-Lab/NDI-matlab#1370) for the two-photon
+# dataset of Li et al. 2008; ported 2026-12-15. They read documents and
+# draw; none computes or stores a result. MATLAB tables are pandas
+# DataFrames with the same column names, MATLAB name/value options are
+# keyword-only arguments under the same names, and an index INTO a Python
+# list (probeIndex, sessionIndex) is 0-based.
+# =========================================================================
+
+  - name: sessions
+    type: function
+    matlab_path: "+ndi/+fun/+dataset/sessions.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/dataset.py"
+    input_arguments:
+      - name: D
+        type_matlab: "ndi.dataset | cell of ndi.session"
+        type_python: "ndi_dataset | list[ndi_session]"
+    output_arguments:
+      - name: sessions
+        type_matlab: "cell of ndi.session"
+        type_python: "list[ndi_session]"
+    decision_log: >
+      Exact match: every session of the dataset, in the order of
+      session_list(); a list of sessions is returned as it is. MATLAB's
+      error ndi:fun:dataset:sessions:NotADataset is a TypeError.
+
+  - name: dependencyValue
+    type: function
+    matlab_path: "+ndi/+fun/+doc/dependencyValue.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/doc.py"
+    input_arguments:
+      - name: doc
+        type_matlab: "ndi.document"
+        type_python: "ndi_document | dict"
+      - name: name
+        type_matlab: "char"
+        type_python: "str"
+    output_arguments:
+      - name: v
+        type_matlab: "char"
+        type_python: "str"
+    decision_log: >
+      Exact match: the id of the named dependency, or '' if the document
+      has none. Also accepts the dict of document properties, and a
+      depends_on that MATLAB wrote as a single struct rather than a list.
+
+  - name: name (session)
+    type: function
+    matlab_path: "+ndi/+fun/+session/name.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/session.py"
+    input_arguments:
+      - name: S
+        type_matlab: "ndi.session"
+        type_python: "ndi_session"
+    output_arguments:
+      - name: name
+        type_matlab: "char"
+        type_python: "str"
+    decision_log: >
+      Exact match: the session's reference, or the name of its folder if
+      it has none.
+
+  - name: shiftPositions
+    type: function
+    matlab_path: "+ndi/+fun/+table/shiftPositions.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/table.py"
+    input_arguments:
+      - name: T
+        type_matlab: "table"
+        type_python: "pd.DataFrame"
+      - name: shiftX
+        type_matlab: "double (scalar or one per row)"
+        type_python: "float | array-like"
+      - name: shiftY
+        type_matlab: "double (scalar or one per row)"
+        type_python: "float | array-like"
+    output_arguments:
+      - name: T
+        type_matlab: "table"
+        type_python: "pd.DataFrame"
+    decision_log: >
+      Exact match: subtracts the shifts from x / verticesX and y /
+      verticesY; NaN shifts count as 0. Returns a new DataFrame (MATLAB
+      tables are values, so the caller's table is not changed there
+      either).
+
+  - name: meanImage
+    type: function
+    matlab_path: "+ndi/+fun/+data/meanImage.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/data.py"
+    input_arguments:
+      - name: probe
+        type_matlab: "ndi.probe.image"
+        type_python: "ndi_probe_image"
+      - name: epoch
+        type_matlab: "char"
+        type_python: "str"
+      - name: NumFrames
+        type_matlab: "double"
+        type_python: "int"
+        default: "50"
+      - name: Channel
+        type_matlab: "double"
+        type_python: "int"
+        default: "1"
+    output_arguments:
+      - name: im
+        type_matlab: "double matrix"
+        type_python: "np.ndarray (Y, X)"
+    decision_log: >
+      Exact match: the mean of the first NumFrames frames, found by time
+      as in MATLAB (samples2times of the first and last frame, with 1e-6
+      of slack). Channel is a counted thing and stays 1-based
+      (Channel=1 is the first channel); the frame indices it uses
+      internally are 0-based.
+
+  - name: fieldImage
+    type: function
+    matlab_path: "+ndi/+fun/+plot/fieldImage.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/plot.py"
+    input_arguments:
+      - name: ax
+        type_matlab: "axes"
+        type_python: "matplotlib.axes.Axes"
+      - name: im
+        type_matlab: "double matrix"
+        type_python: "np.ndarray"
+      - name: ImageRange
+        type_matlab: "1x2 double"
+        type_python: "tuple[float, float]"
+        default: "(1, 99.5)"
+      - name: Offset
+        type_matlab: "1x2 double"
+        type_python: "tuple[float, float]"
+        default: "(0, 0)"
+    output_arguments:
+      - name: h
+        type_matlab: "image handle"
+        type_python: "matplotlib.image.AxesImage"
+    decision_log: >
+      Draws with matplotlib's imshow. The percentile limits are computed
+      as MATLAB computes them (the sorted non-NaN values at
+      max(1, round(p/100*n))). DELIBERATE: the pixel coordinates are
+      MATLAB's -- the centre of the first pixel is at (1, 1) -- because
+      the cell positions stored in 'imageROI' documents are in those
+      coordinates; drawing the image from (0, 0) would put every cell one
+      pixel off. y increases downward and the ticks are removed, as in
+      MATLAB. There is no 'hold on' in matplotlib; later plots add to the
+      axes anyway.
+
+  - name: roiOutlines
+    type: function
+    matlab_path: "+ndi/+fun/+plot/roiOutlines.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/plot.py"
+    input_arguments:
+      - name: ax
+        type_matlab: "axes"
+        type_python: "matplotlib.axes.Axes"
+      - name: verticesX
+        type_matlab: "cell of double"
+        type_python: "sequence of array-like"
+      - name: verticesY
+        type_matlab: "cell of double"
+        type_python: "sequence of array-like"
+      - name: Color
+        type_matlab: "1x3 double"
+        type_python: "tuple[float, float, float]"
+        default: "(0, 0.6, 1)"
+      - name: LineWidth
+        type_matlab: "double"
+        type_python: "float"
+        default: "0.5"
+    output_arguments:
+      - name: h
+        type_matlab: "line handles"
+        type_python: "list[matplotlib.lines.Line2D]"
+    decision_log: >
+      Exact match: one closed outline per cell, empty entries skipped.
+
+  - name: roiElement
+    type: function
+    matlab_path: "+ndi/+fun/+docTable/roiElement.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/doc_table.py"
+    input_arguments:
+      - name: S
+        type_matlab: "ndi.session"
+        type_python: "ndi_session"
+    output_arguments:
+      - name: T
+        type_matlab: "table"
+        type_python: "pd.DataFrame"
+      - name: probes
+        type_matlab: "cell of ndi.probe.image"
+        type_python: "list[ndi_probe_image]"
+    decision_log: >
+      Same columns (elementId, elementName, probeIndex, subjectId).
+      probeIndex is 0-based, an index into the returned list of probes.
+
+  - name: imageROI (docTable)
+    type: function
+    matlab_path: "+ndi/+fun/+docTable/imageROI.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/doc_table.py"
+    input_arguments:
+      - name: S
+        type_matlab: "ndi.session"
+        type_python: "ndi_session"
+      - name: probe
+        type_matlab: "ndi.probe.image"
+        type_python: "ndi_probe_image"
+      - name: epoch
+        type_matlab: "char"
+        type_python: "str"
+    output_arguments:
+      - name: T
+        type_matlab: "table"
+        type_python: "pd.DataFrame"
+    decision_log: >
+      Same columns (elementId, x, y, verticesX, verticesY, present,
+      fromEpoch) and the same rule: a cell's position in the asked epoch
+      if it has an 'imageROI' document for it, else its position in
+      another recording. x, y and the vertices are as stored, in MATLAB's
+      pixel coordinates (see fieldImage). verticesX / verticesY hold one
+      NumPy array per row.
+
+  - name: imageFieldRegistration (docTable)
+    type: function
+    matlab_path: "+ndi/+fun/+docTable/imageFieldRegistration.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/doc_table.py"
+    input_arguments:
+      - name: S
+        type_matlab: "ndi.session"
+        type_python: "ndi_session"
+    output_arguments:
+      - name: T
+        type_matlab: "table"
+        type_python: "pd.DataFrame"
+    decision_log: >
+      Exact match: one row per 'imageFieldRegistration' document, same
+      columns; no rows if there are none or the type is not installed.
+
+  - name: subjectAge
+    type: function
+    matlab_path: "+ndi/+fun/+docTable/subjectAge.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/doc_table.py"
+    input_arguments:
+      - name: S
+        type_matlab: "ndi.session"
+        type_python: "ndi_session"
+    output_arguments:
+      - name: T
+        type_matlab: "table"
+        type_python: "pd.DataFrame"
+    decision_log: >
+      Exact match: same columns; ageDays and daysEyesOpen are NaN when a
+      date is missing or is not yyyy-MM-dd, as in MATLAB.
+
+  - name: subjectAgeAcrossSessions
+    type: function
+    matlab_path: "+ndi/+fun/+docTable/subjectAgeAcrossSessions.m"
+    matlab_last_sync_hash: "60d45f6c"
+    python_path: "ndi/fun/doc_table.py"
+    input_arguments:
+      - name: sessions
+        type_matlab: "ndi.dataset | cell of ndi.session"
+        type_python: "ndi_dataset | list[ndi_session]"
+    output_arguments:
+      - name: T
+        type_matlab: "table"
+        type_python: "pd.DataFrame"
+    decision_log: >
+      Same columns. sessionIndex is 0-based, an index into the list of
+      sessions.
+
+# =========================================================================
 # Functions — ensemble.py, ensemble_db.py
 # MATLAB: +ndi/+fun/+ensemble/
 #
