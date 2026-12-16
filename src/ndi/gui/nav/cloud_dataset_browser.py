@@ -4,12 +4,16 @@ MATLAB counterpart: ``src/ndi/+ndi/+gui/+nav/cloudDatasetBrowser.m``
 (VH-Lab/NDI-matlab#1231)
 
 Lists every NDI Cloud dataset in every organization the signed-in user
-belongs to, with Name, Organization, Documents, Files, Created, Last changed
-and Published. "Created" is when the dataset was created on NDI Cloud, which is
+belongs to, with Name, Organization, Documents, Files, Size, Created, Last
+changed and Published. "Created" is when the dataset was created on NDI Cloud, which is
 when its first documents were added; "Last changed" is its last update time.
 Selecting a row shows the details, including the cloud dataset id with a
 Copy button; counts or dates the list did not include are then fetched with
 :func:`ndi.cloud.api.datasets.getDataset`.
+
+"Size" is the total size of the dataset's uploaded binary files as NDI Cloud
+records it (the dataset's ``totalSize``, in bytes), shown in decimal units
+(1 GB = 1e9 bytes). It does not include the documents themselves.
 
 "Published" is Yes when the dataset's ``isPublished`` flag is true and No
 otherwise (an absent flag counts as unpublished). The "Include published" and
@@ -54,10 +58,16 @@ COLUMN_NAMES = [
     "Organization",
     "Documents",
     "Files",
+    "Size",
     "Created",
     "Last changed",
     "Published",
 ]
+
+
+def _round_half_away(value: float) -> float:
+    """Round to the nearest integer, halves away from zero, as MATLAB's round does."""
+    return math.floor(abs(value) + 0.5) * (1 if value >= 0 else -1)
 
 
 class CloudDatasetBrowser:
@@ -147,6 +157,8 @@ class CloudDatasetBrowser:
                 f(["documentCount", "numberOfDocuments"])
             ),
             "fileCount": CloudDatasetBrowser.to_count(f(["fileCount", "numberOfFiles"])),
+            # the size of the dataset's files, in bytes
+            "totalSize": CloudDatasetBrowser.to_count(f(["totalSize"])),
             "createdAt": str(f(["createdAt", "created"]) or ""),
             "updatedAt": str(f(["updatedAt", "lastModified", "modifiedAt"]) or ""),
             "isPublished": CloudDatasetBrowser.to_flag(f(["isPublished", "published"])),
@@ -175,7 +187,7 @@ class CloudDatasetBrowser:
         for key in ("name", "organizationId", "organizationName", "createdAt", "updatedAt"):
             if not out.get(key) and full.get(key):
                 out[key] = full[key]
-        for key in ("documentCount", "fileCount"):
+        for key in ("documentCount", "fileCount", "totalSize"):
             if math.isnan(out.get(key, math.nan)):
                 out[key] = full.get(key, math.nan)
         # An absent flag reads as False, so a True from either wins.
@@ -214,6 +226,7 @@ class CloudDatasetBrowser:
             "Last changed": ("updatedAt", False),
             "Documents": ("documentCount", False),
             "Files": ("fileCount", False),
+            "Size": ("totalSize", False),
             "Published": ("isPublished", False),
         }
         if column not in keys:
@@ -247,6 +260,7 @@ class CloudDatasetBrowser:
                 e["organizationName"],
                 b.count_text(e["documentCount"]),
                 b.count_text(e["fileCount"]),
+                b.size_text(e.get("totalSize")),
                 b.date_text(e["createdAt"]),
                 b.date_text(e["updatedAt"]),
                 b.yes_no_text(e.get("isPublished")),
@@ -268,6 +282,7 @@ class CloudDatasetBrowser:
             f"Last changed:  {b.date_text(entry['updatedAt'])}",
             f"Documents:     {b.count_text(entry['documentCount'])}",
             f"Files:         {b.count_text(entry['fileCount'])}",
+            f"Size:          {b.size_detail_text(entry.get('totalSize'))}",
             f"Published:     {b.yes_no_text(entry.get('isPublished'))}",
         ]
 
@@ -290,6 +305,38 @@ class CloudDatasetBrowser:
         if n is None or (isinstance(n, float) and math.isnan(n)):
             return "(unknown)"
         return str(int(round(n)))
+
+    @staticmethod
+    def size_text(n_bytes: Any) -> str:
+        """A number of bytes in decimal units: 39217000000 -> '39.2 GB'.
+
+        Below 1 kB the bytes are given exactly; above that, three significant
+        figures. Unknown (None or NaN) is '(unknown)'.
+        """
+        if n_bytes is None or (isinstance(n_bytes, float) and math.isnan(n_bytes)):
+            return "(unknown)"
+        units = ["B", "kB", "MB", "GB", "TB", "PB"]
+        value = float(n_bytes)
+        k = 0
+        while value >= 999.5 and k < len(units) - 1:
+            value /= 1000
+            k += 1
+        if k == 0:
+            return f"{int(_round_half_away(value))} B"
+        if value >= 99.95:
+            return f"{value:.0f} {units[k]}"
+        if value >= 9.995:
+            return f"{value:.1f} {units[k]}"
+        return f"{value:.2f} {units[k]}"
+
+    @staticmethod
+    def size_detail_text(n_bytes: Any) -> str:
+        """size_text with the exact byte count: '39.2 GB (39217000000 bytes)'."""
+        text = CloudDatasetBrowser.size_text(n_bytes)
+        known = not (n_bytes is None or (isinstance(n_bytes, float) and math.isnan(n_bytes)))
+        if known and float(n_bytes) >= 1000:
+            text = f"{text} ({float(n_bytes):.0f} bytes)"
+        return text
 
     @staticmethod
     def delete_allowed(

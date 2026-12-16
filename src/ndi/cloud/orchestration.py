@@ -449,7 +449,8 @@ def uploadDataset(
     Args:
         dataset: Local ndi.ndi_dataset.
         upload_as_new: If True, always create a new remote dataset.
-        remote_name: Name for the remote dataset.
+        remote_name: Name for the remote dataset. Default: the dataset's
+            reference.
         sync_files: Upload binary files.
         verbose: Print progress.
         file_upload_strategy: ``'batch'`` (default, zip batches) or
@@ -539,7 +540,18 @@ def uploadDataset(
             return False, "", str(exc)
 
         # Create new remote dataset
-        name = remote_name or getattr(dataset, "name", "Unnamed ndi_dataset")
+        # The remote dataset is created with only a name: remote_name, or the
+        # dataset's reference when none is given (MATLAB 99e58d49). This used
+        # to read dataset.name, which an ndi_dataset does not have, so every
+        # dataset uploaded without remote_name was called "Unnamed ndi_dataset".
+        name = remote_name or str(getattr(dataset, "reference", "") or "")
+        if not name:
+            return (
+                False,
+                "",
+                "The dataset has no reference to use as its name on NDI Cloud; "
+                "provide remote_name.",
+            )
         try:
             result = ds_api.createDataset(org_id, name, client=client)
             cloud_id = result.get("id", result.get("_id", ""))

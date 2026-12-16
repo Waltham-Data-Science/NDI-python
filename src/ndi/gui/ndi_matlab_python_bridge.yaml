@@ -870,7 +870,7 @@ ported_late:
 
   - name: datasetsPane
     matlab_path: "+ndi/+gui/+nav/datasetsPane.m"
-    matlab_last_sync_hash: "c5174ab"
+    matlab_last_sync_hash: "e8d17f68"
     python_path: "ndi/gui/nav/datasets_pane.py"
     decision_log: >
       The navigator's elastic pane, ported across #103, #109, #110 and
@@ -917,6 +917,38 @@ ported_late:
       window (showSessionTable -> show_session_table). MATLAB shows an
       indeterminate progress dialog while the table is built; Python, like
       its ingest_session_node, builds it without one.
+      2026-12-16: NDI-matlab 60315268..e8d17f68: "Upload to Cloud" first
+      opens uploadOptionsDialog and passes what it returns to uploadDataset.
+      Ported: _run_cloud asks the server for the organizations (the cached
+      list if that fails), reports an account with none, marks every
+      organization as uploadable for an administrator
+      (_upload_organizations), and shows the window (_ask_upload_options);
+      datasets_cloud.upload_dataset passes the arguments through. See the
+      uploadOptionsDialog entry.
+
+  - name: uploadOptionsDialog
+    matlab_path: "+ndi/+gui/+nav/uploadOptionsDialog.m"
+    matlab_last_sync_hash: "e8d17f68"
+    python_path: "ndi/gui/nav/upload_options_dialog.py"
+    status: ported_differently
+    decision_log: >
+      The options window of "Upload to Cloud": organization (every one
+      listed; one that does not allow dataset upload is marked and can still
+      be chosen, with a warning), dataset name on NDI Cloud, upload as new,
+      file upload strategy, print progress. Class UploadOptionsDialog;
+      snake_case like the rest of ndi.gui.nav (uploadOrganizations ->
+      upload_organizations, organizationItems -> organization_items,
+      uploadArguments -> upload_arguments, which returns keyword arguments
+      of ndi.cloud.orchestration.uploadDataset: organization_id,
+      remote_name, upload_as_new, file_upload_strategy, verbose). ask
+      returns the arguments, or None when cancelled, where MATLAB returns
+      [args, ok]. first_choice is the rule MATLAB has inline in build.
+      Different: MATLAB's window has a "Skip the metadata editor metadata"
+      box. Python's uploadDataset never builds the remote dataset's metadata
+      from the metadata editor documents (it always creates the remote
+      dataset with only a name, MATLAB's behavior when the box is checked,
+      its default), so the box is absent, the state has no
+      skipMetadataEditorMetadata, and a dataset name is always required.
 
   - name: cloudComparison
     matlab_path: "+ndi/+gui/+nav/cloudComparison.m"
@@ -938,7 +970,7 @@ ported_late:
 
   - name: cloudDatasetBrowser
     matlab_path: "+ndi/+gui/+nav/cloudDatasetBrowser.m"
-    matlab_last_sync_hash: "3f56952"
+    matlab_last_sync_hash: "ef7bbac2"
     python_path: "ndi/gui/nav/cloud_dataset_browser.py"
     decision_log: >
       Browse, open and delete the user's NDI Cloud datasets
@@ -958,6 +990,11 @@ ported_late:
       AllEntries -> all_entries, IncludePublished/IncludeUnpublished ->
       include_published/include_unpublished, toFlag -> to_flag (public
       static here; private in MATLAB), yesNoText -> yes_no_text.
+      2026-12-16: NDI-matlab ef7bbac2 adds a Size column (the record's
+      totalSize, the bytes of the dataset's uploaded files) after Files,
+      sortable, and a Size line in the details. Ported 1:1: sizeText ->
+      size_text, sizeDetailText -> size_detail_text, with MATLAB's test
+      values.
 
   - name: cloudPane
     matlab_path: "+ndi/+gui/+nav/cloudPane.m"

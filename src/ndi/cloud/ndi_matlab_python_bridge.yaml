@@ -438,7 +438,7 @@ functions:
 
   - name: uploadDataset
     matlab_path: "+ndi/+cloud/uploadDataset.m"
-    matlab_last_sync_hash: "293ec411"
+    matlab_last_sync_hash: "99e58d49"
     python_path: "ndi/cloud/orchestration.py"
     input_arguments:
       - name: dataset
@@ -490,6 +490,18 @@ functions:
       - name: message
         type_python: "str"
     decision_log: >
+      2026-12-16: NDI-matlab 99e58d49: skipMetadataEditorMetadata defaults to
+      true and remoteDatasetName to the dataset's reference; with no
+      reference either, the upload fails with a message. Python has never
+      built the remote dataset's metadata from the metadata editor documents
+      (it has no skipMetadataEditorMetadata option and always creates the
+      remote dataset with only a name), so MATLAB's new default is what
+      Python already did. Ported: remote_name defaults to the dataset's
+      reference, with the same failure message when there is none. That also
+      fixes a Python bug: the default read dataset.name, which an
+      ndi_dataset does not have, so the name was always
+      "Unnamed ndi_dataset".
+
       2026-10-18: NDI-matlab 293ec411 (VH-Lab/NDI-matlab#1037): a NEW remote dataset's organization
       comes from chooseOrganization (organization_name / organization_id, else
       the only uploadable organization, else ask, else an error listing them),
@@ -626,7 +638,7 @@ functions:
 
   - name: newDataset
     matlab_path: "+ndi/+cloud/+upload/newDataset.m"
-    matlab_last_sync_hash: "ab4c040c8"
+    matlab_last_sync_hash: "99e58d49"
     python_path: "ndi/cloud/orchestration.py"
     input_arguments:
       - name: dataset
@@ -650,6 +662,12 @@ functions:
       uploadDataset. Already matched here: both functions were removed in the
       port of NDI-matlab#965, and orchestration.newDataset already delegates to
       uploadDataset. See the note left in cloud/upload.py where they stood.
+      NDI-matlab 99e58d49 (2026-12-11): newDataset asks uploadDataset for
+      skipMetadataEditorMetadata=false, to keep building the remote
+      dataset's metadata from the metadata editor documents. Python's
+      uploadDataset has no such metadata step (see its entry), so nothing
+      changes here; with no name given, the remote dataset now gets the
+      dataset's reference, through uploadDataset.
 
   - name: load_dataset_from_json_dir
     matlab_path: "N/A"

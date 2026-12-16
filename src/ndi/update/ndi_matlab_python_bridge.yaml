@@ -19,7 +19,7 @@ functions:
   - name: check
     type: function
     matlab_path: "+ndi/+update/check.m"
-    matlab_last_sync_hash: "d2efa6e63"
+    matlab_last_sync_hash: "59453e46"
     python_path: "ndi/update/check.py"
     input_arguments:
       - name: IncludeDependencies
@@ -101,11 +101,18 @@ functions:
       ~/.ndi/tools; NdiHome, when a test passes it, still means
       <NdiHome>/tools. Where this entry says ~/.ndi/tools above, read "the
       tools folder, ~/.ndi/tools by default".
+      2026-12-16: NDI-matlab 59453e46: a dependency whose requirements.txt
+      line ends in @VERSION is compared with that version: Status "pinned"
+      at it, "offPin" (an available update) at any other. Nothing to port:
+      NDI-python's dependency clones are the ones ndi_install.py lists, each
+      on a branch (DEPENDENCIES; none has a pinned version), and its other
+      dependencies are fixed by pyproject.toml and installed with pip. So no dependency is ever pinned here, and check never reports
+      "pinned" or "offPin".
 
   - name: install
     type: function
     matlab_path: "+ndi/+update/install.m"
-    matlab_last_sync_hash: "d2efa6e63"
+    matlab_last_sync_hash: "59453e46"
     python_path: "ndi/update/install.py"
     input_arguments:
       - name: Confirm
@@ -181,6 +188,9 @@ functions:
       ndi_install.py --update keeps a folder chosen with --tools-dir or
       moved with ndi.update.moveToolsFolder. Named dependencies are pulled
       in that tools folder, as check now reports it.
+      2026-12-16: NDI-matlab 59453e46: dependencies with Status "offPin" are
+      moved to their pinned version (checkoutPin). Nothing to port: check
+      never reports "offPin" here (see check), so there is nothing to move.
 
   - name: installType
     type: function
@@ -324,7 +334,7 @@ functions:
   - name: packageStatus
     type: function
     matlab_path: "+ndi/+update/packageStatus.m"
-    matlab_last_sync_hash: "d2efa6e63"
+    matlab_last_sync_hash: "59453e46"
     python_path: "ndi/update/package_status.py"
     input_arguments:
       - name: result
@@ -362,6 +372,11 @@ functions:
       moveToolsFolder): no change to packageStatus.m. The "dependency" rows
       here are now the clones in the tools folder ndi-deps.pth points into
       (see check), ~/.ndi/tools by default.
+      2026-12-16: NDI-matlab 59453e46: rows for a pinned dependency show the
+      pinned version, and "offPin" reads "Not at pinned version", with a
+      warning note, and will update. Nothing to port: check never reports
+      "pinned" or "offPin" here (see check). The "Pinned" status text stays
+      in the table as it was, unused.
 
   - name: toolsFolder
     type: function
@@ -451,3 +466,24 @@ functions:
       --no-edit, stash pop with a warning (printed) if the edits no longer
       apply, and ndi:update:install:pullFailed on a failed status, stash or
       pull.
+
+  - name: checkoutPin
+    type: function
+    matlab_path: "+ndi/+update/private/checkoutPin.m"
+    matlab_last_sync_hash: "59453e46"
+    status: matlab_only
+    decision_log: >
+      Checks out the version requirements.txt pins a dependency to, stashing
+      and restoring the user's edits to tracked files, for
+      ndi.update.install. NDI-python has no pinned dependency clones (see
+      check), so there is never a pinned version to check out.
+
+  - name: resolvePin
+    type: function
+    matlab_path: "+ndi/+update/private/resolvePin.m"
+    matlab_last_sync_hash: "59453e46"
+    status: matlab_only
+    decision_log: >
+      Finds the commit a pinned version (a tag, branch or commit) names in a
+      clone, for check and checkoutPin. NDI-python has no pinned dependency
+      clones (see check).
