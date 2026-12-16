@@ -28,6 +28,7 @@ from ndi.file.navigator import ndi_file_navigator
 from ndi.gui.component.ProgressBarWindow import ndi_gui_component_ProgressBarWindow as PBW
 from ndi.query import ndi_query
 from ndi.session.dir import ndi_session_dir
+from ndi.subject import ndi_subject
 
 tifffile = pytest.importorskip("tifffile")
 numcodecs = pytest.importorskip("numcodecs")
@@ -227,6 +228,7 @@ def _movie_session(session_dir, truth):
         "camera\t1\twide-field-imaging\timage1:image1\tmouse1@nosuchlab.org\n"
     )
     session = ndi_session_dir("imgseg", session_dir)
+    session.database_add(ndi_subject("mouse1@nosuchlab.org", "").newdocument())
     nav = ndi_file_navigator(
         session=session,
         fileparameters=["#.tif", "#.epochprobemap.ndi"],

@@ -37,6 +37,7 @@ def _build_registry() -> dict[str, type]:
     from .daq.system_image import ndi_daq_system_image
     from .element import ndi_element
     from .element.ensemble import ndi_element_ensemble
+    from .element.image import ndi_element_image
     from .element_timeseries import ndi_element_timeseries
     from .file.navigator import ndi_file_navigator
     from .file.navigator.epochdir import ndi_file_navigator_epochdir
@@ -46,6 +47,7 @@ def _build_registry() -> dict[str, type]:
     )
     from .neuron import ndi_neuron
     from .probe import ndi_probe
+    from .probe.image import ndi_probe_image
     from .probe.timeseries import ndi_probe_timeseries
     from .probe.timeseries_mfdaq import ndi_probe_timeseries_mfdaq
     from .probe.timeseries_stimulator import ndi_probe_timeseries_stimulator
@@ -80,9 +82,11 @@ def _build_registry() -> dict[str, type]:
     for cls in (
         ndi_element,
         ndi_element_ensemble,
+        ndi_element_image,
         ndi_element_timeseries,
         ndi_neuron,
         ndi_probe,
+        ndi_probe_image,
         ndi_probe_timeseries,
         ndi_probe_timeseries_mfdaq,
         ndi_probe_timeseries_stimulator,
