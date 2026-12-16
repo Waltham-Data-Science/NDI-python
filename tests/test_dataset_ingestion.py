@@ -469,3 +469,72 @@ class TestUploadDatasetRefusesUningestedDatasets:
             MinimalDataset(), sync_files=False, client=FakeClient()
         )
         assert ok is True
+
+
+class TestIngestedDocumentsAreAddedDependenciesFirst:
+    """The copy adds documents one at a time; a dependency must be there first.
+
+    A search returns documents in no particular order, and the database
+    refuses a document whose dependency it does not hold. So a session whose
+    documents depend on each other could not be ingested when the search
+    happened to return a dependent document before its dependency.
+    """
+
+    @staticmethod
+    def _doc(doc_id, *depends_on):
+        return {
+            "base": {"id": doc_id},
+            "depends_on": [{"name": f"d{i}", "value": v} for i, v in enumerate(depends_on)],
+        }
+
+    def test_order(self):
+        order = ndi_dataset_dir._dependencies_first
+        docs = [self._doc("c", "b"), self._doc("b", "a"), self._doc("x"), self._doc("a")]
+        assert [d["base"]["id"] for d in order(docs)] == ["x", "a", "b", "c"]
+
+    def test_unconstrained_documents_keep_their_order(self):
+        docs = [self._doc("b"), self._doc("a"), self._doc("c", "outside", "")]
+        assert ndi_dataset_dir._dependencies_first(docs) == docs
+
+    def test_a_single_dependency_written_as_a_dict(self):
+        child = {"base": {"id": "child"}, "depends_on": {"name": "d", "value": "parent"}}
+        docs = [child, self._doc("parent")]
+        ordered = ndi_dataset_dir._dependencies_first(docs)
+        assert [d["base"]["id"] for d in ordered] == ["parent", "child"]
+
+    def test_a_cycle_loses_no_document(self):
+        docs = [self._doc("a", "b"), self._doc("b", "a"), self._doc("c")]
+        ordered = ndi_dataset_dir._dependencies_first(docs)
+        assert [d["base"]["id"] for d in ordered] == ["c", "a", "b"]
+
+    def test_a_session_whose_documents_depend_on_each_other(self, tmp_path, monkeypatch):
+        from ndi.subject import ndi_subject
+
+        session_dir = tmp_path / "exp"
+        session_dir.mkdir()
+        session = ndi_session_dir("exp", session_dir)
+        subject = ndi_subject("animal@nosuchlab.org", "").newdocument()
+        session.database_add(subject)
+        treatment = session.newdocument(
+            "treatment", **{"treatment.name": "training", "treatment.string_value": ""}
+        )
+        treatment.set_dependency_value("subject_id", subject.id)
+        session.database_add(treatment)
+
+        # Return the dependent document before its dependency, whatever the
+        # database's own order happens to be.
+        search = session.database_search
+
+        def dependents_first(query):
+            docs = search(query)
+            return sorted(docs, key=lambda d: d.id != treatment.id)
+
+        monkeypatch.setattr(session, "database_search", dependents_first)
+
+        dataset_dir = tmp_path / "ds"
+        dataset_dir.mkdir()
+        dataset = ndi_dataset_dir("ds", dataset_dir)
+        dataset.add_ingested_session(session)
+
+        found = dataset.database_search(ndi_query("").isa("treatment"))
+        assert [d.id for d in found] == [treatment.id]

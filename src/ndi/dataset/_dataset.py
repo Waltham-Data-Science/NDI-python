@@ -983,6 +983,13 @@ class ndi_dataset:
 
             prepared, staged_dir = extract_doc_files(session, reference_in_place=False)
 
+        # The documents are added one at a time, and the database refuses a
+        # document whose dependency it does not hold yet. A search returns
+        # them in no particular order, so put each one after the documents
+        # it depends on. (MATLAB adds them in one call, where a dependency
+        # may also be among the documents being added.)
+        prepared = self._dependencies_first(prepared)
+
         try:
             ingestion_failures: list[tuple[str, str]] = []
             for doc in prepared:
@@ -1600,6 +1607,45 @@ class ndi_dataset_dir(ndi_dataset):
                 "Not erasing dataset directory folder because "
                 "user did not indicate they are sure."
             )
+
+    @staticmethod
+    def _dependencies_first(documents: list[Any]) -> list[Any]:
+        """DOCUMENTS reordered so each comes after those it depends on.
+
+        Only dependencies on other documents of the list count; a dependency
+        on a document outside it (or an empty one) does not constrain the
+        order. Documents that do not constrain each other keep their order.
+        Documents in a dependency cycle cannot be ordered and are left at the
+        end, in their original order, for the database to report.
+        """
+        ids = [ndi_dataset_dir._get_doc_id(doc) for doc in documents]
+        index_of = {doc_id: i for i, doc_id in enumerate(ids)}
+
+        def needs(doc: Any) -> set[int]:
+            props = getattr(doc, "document_properties", doc)
+            depends_on = props.get("depends_on", []) if isinstance(props, dict) else []
+            if isinstance(depends_on, dict):
+                depends_on = [depends_on]
+            wanted: set[int] = set()
+            for dependency in depends_on or []:
+                value = dependency.get("value") if isinstance(dependency, dict) else None
+                if isinstance(value, str) and value in index_of:
+                    wanted.add(index_of[value])
+            return wanted
+
+        waiting = {i: needs(doc) - {i} for i, doc in enumerate(documents)}
+        ordered: list[int] = []
+        placed: set[int] = set()
+        while waiting:
+            ready = [i for i, wanted in waiting.items() if wanted <= placed]
+            if not ready:
+                ordered.extend(waiting)  # a cycle: leave the rest as they were
+                break
+            for i in ready:
+                ordered.append(i)
+                placed.add(i)
+                del waiting[i]
+        return [documents[i] for i in ordered]
 
     @staticmethod
     def _get_doc_id(doc: Any) -> str:
