@@ -1471,6 +1471,13 @@ imaging_and_readers:
     python_path: "ndi/daq/system_image.py"
     python_class: "ndi_daq_system_image"
     decision_log: >
+      2026-12-15: every frame method, epochclock, t0_t1 and
+      getchannelsepoch now go to the reader's *_ingested variant when the
+      epoch is ingested, as MATLAB's do; until then this class read live
+      files only. Two faults that had kept it from reading anything were
+      fixed on the way: the epoch files were taken as the whole
+      (files, epoch_id) tuple that getepochfiles returns, and getchannels
+      counted epochs from 0.
       The image-series DAQ system: frames on a pixel grid rather than
       (sample x channel) columns, the imaging peer of
       ndi.daq.system.mfdaq. MATLAB nests it as +daq/+system/image.m;
@@ -1482,7 +1489,7 @@ imaging_and_readers:
   - name: image
     type: class
     matlab_path: "+ndi/+daq/+reader/image.m"
-    matlab_last_sync_hash: "2e6f3c35"
+    matlab_last_sync_hash: "66aec13f"
     python_path: "ndi/daq/reader/image/__init__.py"
     python_class: "ndi_daq_reader_image"
     decision_log: >
@@ -1492,6 +1499,38 @@ imaging_and_readers:
       package for its subclasses; Python makes the package and puts the
       abstract class in its __init__, so ndi.daq.reader.image names the
       class in both languages and the subclass sits under it either way.
+      2026-12-15, synchronized with NDI-matlab 66aec13f (VH-Lab/NDI-matlab
+      #1409, frames ingested in compressed segments): the ingested side is
+      now ported -- ingest_epochfiles, ingested_header, numframes_ingested,
+      framesize_ingested, dimensionorder_ingested, datatype_ingested,
+      frametimes_ingested, readframes_ingested, getchannelsepoch_ingested,
+      metadata_ingested -- with MATLAB's static helpers (bytesPerFrame,
+      bytesPerElement, framesPerSegment, segmentFrames, segmentFileName,
+      isSegmented, usableCodec, encodeSegment, decodeSegment, writeSegment,
+      readDocumentFile, shapeFrames, emptymetadata) as module functions
+      under the same names, also reachable from the class as static
+      methods. Both layouts are read: one flat 'frames.bin', and segment
+      files 'frames_seg.bin_N' in 'raw' or 'blosc-zstd'.
+      Divergences, all deliberate:
+      (1) frameind, select_c and select_z are 0-based, and segmentFrames
+      returns 0-based inclusive frame indices, like every other frame
+      index in this port. The SEGMENT number counts from 1 in both
+      languages because it is part of the file name.
+      (2) An empty frameind means no frames; None means all. MATLAB
+      reads an empty frameind as "all frames", so a time window holding
+      no frame returns the whole epoch there.
+      (3) blosc goes through numcodecs directly, not ndr.format.blosc:
+      NDR-python has no mirror of that package by design (its bridge says
+      Python callers use numcodecs), and numcodecs arrives with
+      ndr[formats].
+      (4) Arrays are (Y, X, C, Z, T) NumPy arrays; the stored bytes are
+      column-major, so they are shaped with order='F'.
+      emptymetadata previously returned a field list of this port's own
+      invention (scan_direction, microns_per_pixel_*, ...); it now returns
+      MATLAB's seven fields with NaN / False defaults, which is also what
+      ndr.reader.base.emptyimagemetadata returns. dimensionorder and
+      getchannelsepoch now have MATLAB's defaults ('YXCZT'; one 'image1'
+      channel) instead of raising.
 
   - name: ndr
     type: class
@@ -1500,6 +1539,12 @@ imaging_and_readers:
     python_path: "ndi/daq/reader/image/ndr.py"
     python_class: "ndi_daq_reader_image_ndr"
     decision_log: >
+      2026-12-15: frametimes and readframes passed NDR-python its
+      arguments in MATLAB's order and with snake_case option names; NDR's
+      signature is (epochstreams, epoch_select, frameind, *, SelectC,
+      SelectZ), so both calls failed. Fixed, and covered by
+      tests/test_daq_reader_image_segments.py, which reads a TIFF movie
+      through this class.
       Forwards frame reads to NDR-python, as its mfdaq sibling does for
       multichannel time series; ndr_reader_string names the NDR reader
       ('tiffstack', 'prairieview'). Exact structural match.

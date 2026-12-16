@@ -44,36 +44,55 @@ class ndi_daq_system_image(ndi_daq_system):
             )
 
     def _epochfiles(self, epoch: Any) -> list[str]:
-        """Files making up an epoch, via the file navigator."""
-        return self.filenavigator.getepochfiles(epoch)
+        """Files making up an epoch (a 1-based number or an epoch id)."""
+        # getepochfiles returns (files, epoch_id); only the files are wanted.
+        epochfiles, _ = self.filenavigator.getepochfiles(epoch)
+        return epochfiles
 
     # --- frame API, delegated to the reader -------------------------------
     #
-    # MATLAB additionally routes every one of these through an
-    # ``*_ingested`` variant when the epoch has been ingested. Ingested image
-    # epochs are not part of this port -- NDI-python has no
-    # daqreader_image_epochdata_ingested document type yet -- so these read
-    # the live files only. See issue #71.
+    # As in MATLAB, each of these asks the reader for the live files, or for
+    # its ``*_ingested`` variant when the epoch has been ingested (the frames
+    # then come from a daqreader_image_epochdata_ingested document, which is
+    # how a dataset downloaded from NDI Cloud holds them).
+    #
+    # Frame indices, select_c and select_z are 0-based (see
+    # ndi.daq.reader.image).
 
     def numframes(self, epoch: Any) -> int:
         """Number of frames (timepoints) in an image epoch."""
-        return self.daqreader.numframes(self._epochfiles(epoch))
+        epochfiles = self._epochfiles(epoch)
+        if self._is_ingested(epochfiles):
+            return self.daqreader.numframes_ingested(epochfiles, self.session)
+        return self.daqreader.numframes(epochfiles)
 
     def framesize(self, epoch: Any) -> list[int]:
         """``[Y X C Z T]`` extent of an image epoch, without reading pixels."""
-        return self.daqreader.framesize(self._epochfiles(epoch))
+        epochfiles = self._epochfiles(epoch)
+        if self._is_ingested(epochfiles):
+            return self.daqreader.framesize_ingested(epochfiles, self.session)
+        return self.daqreader.framesize(epochfiles)
 
     def dimensionorder(self, epoch: Any) -> str:
         """Dimension order of the frames returned for an epoch."""
-        return self.daqreader.dimensionorder(self._epochfiles(epoch))
+        epochfiles = self._epochfiles(epoch)
+        if self._is_ingested(epochfiles):
+            return self.daqreader.dimensionorder_ingested(epochfiles, self.session)
+        return self.daqreader.dimensionorder(epochfiles)
 
     def datatype(self, epoch: Any) -> str:
         """Underlying numeric type of the image data for an epoch."""
-        return self.daqreader.datatype(self._epochfiles(epoch))
+        epochfiles = self._epochfiles(epoch)
+        if self._is_ingested(epochfiles):
+            return self.daqreader.datatype_ingested(epochfiles, self.session)
+        return self.daqreader.datatype(epochfiles)
 
     def frametimes(self, epoch: Any, frameind: list[int] | None = None) -> Any:
         """Per-frame times for an epoch, in epoch-clock units."""
-        return self.daqreader.frametimes(self._epochfiles(epoch), frameind)
+        epochfiles = self._epochfiles(epoch)
+        if self._is_ingested(epochfiles):
+            return self.daqreader.frametimes_ingested(epochfiles, frameind, self.session)
+        return self.daqreader.frametimes(epochfiles, frameind)
 
     def readframes(
         self,
@@ -83,33 +102,48 @@ class ndi_daq_system_image(ndi_daq_system):
         select_z: list[int] | None = None,
     ) -> Any:
         """Read image frames for an epoch, in ``YXCZT`` order."""
-        return self.daqreader.readframes(
-            self._epochfiles(epoch), frameind, select_c=select_c, select_z=select_z
-        )
+        epochfiles = self._epochfiles(epoch)
+        if self._is_ingested(epochfiles):
+            return self.daqreader.readframes_ingested(
+                epochfiles, frameind, self.session, select_c=select_c, select_z=select_z
+            )
+        return self.daqreader.readframes(epochfiles, frameind, select_c=select_c, select_z=select_z)
 
     def metadata(self, epoch: Any) -> dict[str, Any]:
         """Standardized image-acquisition metadata for an epoch, times in seconds."""
-        return self.daqreader.metadata(self._epochfiles(epoch))
+        epochfiles = self._epochfiles(epoch)
+        if self._is_ingested(epochfiles):
+            return self.daqreader.metadata_ingested(epochfiles, self.session)
+        return self.daqreader.metadata(epochfiles)
 
     # --- epochset overrides -----------------------------------------------
 
     def epochclock(self, epoch: Any) -> Any:
         """Clock types for an epoch: ``no_time`` for a stack, a real clock for a movie."""
-        return self.daqreader.epochclock(self._epochfiles(epoch))
+        epochfiles = self._epochfiles(epoch)
+        if self._is_ingested(epochfiles):
+            return self.daqreader.epochclock_ingested(epochfiles, self.session)
+        return self.daqreader.epochclock(epochfiles)
 
     def t0_t1(self, epoch: Any) -> Any:
         """``[t0 t1]`` begin/end times for an epoch."""
-        return self.daqreader.t0_t1(self._epochfiles(epoch))
+        epochfiles = self._epochfiles(epoch)
+        if self._is_ingested(epochfiles):
+            return self.daqreader.t0_t1_ingested(epochfiles, self.session)
+        return self.daqreader.t0_t1(epochfiles)
 
     def getchannelsepoch(self, epoch: Any) -> list[dict[str, Any]]:
         """Image channels available for one epoch."""
-        return self.daqreader.getchannelsepoch(self._epochfiles(epoch))
+        epochfiles = self._epochfiles(epoch)
+        if self._is_ingested(epochfiles):
+            return self.daqreader.getchannelsepoch_ingested(epochfiles, self.session)
+        return self.daqreader.getchannelsepoch(epochfiles)
 
     def getchannels(self) -> list[dict[str, Any]]:
         """Image channels available across every epoch, de-duplicated."""
         channels: list[dict[str, Any]] = []
         seen: set[tuple] = set()
-        for n in range(self.numepochs()):
+        for n in range(1, self.numepochs() + 1):  # epochs are counted from 1
             for ch in self.getchannelsepoch(n):
                 key = (ch.get("name"), ch.get("type"), ch.get("time_channel"))
                 if key not in seen:

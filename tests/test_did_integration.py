@@ -250,6 +250,10 @@ KNOWN_UNVALIDATABLE_FROM_DEPENDENCIES = {
     # 2026-11-13) made it inherit ngrid to store every bootstrap fit; it
     # fails with ngrid's own blank-template error (data/ngrid, above).
     "vision/speed_tuning_bootstrap": "DID:Database:ValidationFieldInteger",
+    # NDIcalc-vis-matlab 33c0b86 (2026-12-09) added this type for the stored
+    # orientation / direction bootstrap fits of the Li et al. 2008 dataset.
+    # It inherits ngrid in the same way, and fails in the same way.
+    "vision/orientation_direction_tuning_bootstrap": "DID:Database:ValidationFieldInteger",
 }
 
 #: Files that are not valid JSON and cannot be fixed from this repository.
