@@ -191,6 +191,7 @@ def cloud_info(dataset: Any) -> CloudActionResult:
 def upload_dataset(
     dataset: Any,
     organization_chooser: Callable[[list[str], str], int | None] | None = None,
+    **upload_arguments: Any,
 ) -> CloudActionResult:
     """Upload DATASET's documents and files to NDI Cloud.
 
@@ -204,13 +205,20 @@ def upload_dataset(
     they belong to more than one (see
     :func:`ndi.cloud.orchestration.uploadDataset`); the navigator passes its
     list dialog, as MATLAB's navigator shows ndi.util.ListDialog.
+
+    UPLOAD_ARGUMENTS are passed to uploadDataset as they are. The navigator
+    passes what its "Upload to Cloud" options window returned
+    (:meth:`ndi.gui.nav.upload_options_dialog.UploadOptionsDialog.upload_arguments`):
+    the organization, the name on NDI Cloud, whether to upload as new, the
+    file upload strategy and whether to print progress.
     """
     title = "Upload to Cloud"
     from ...cloud.orchestration import uploadDataset
 
     try:
+        arguments = {"verbose": False, **upload_arguments}
         success, _cloud_id, message = uploadDataset(
-            dataset, verbose=False, organization_chooser=organization_chooser
+            dataset, organization_chooser=organization_chooser, **arguments
         )
     except Exception as exc:  # noqa: BLE001
         return CloudActionResult(False, title, str(exc), "error", None)

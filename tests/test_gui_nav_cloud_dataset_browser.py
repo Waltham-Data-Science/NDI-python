@@ -284,3 +284,53 @@ class TestWindow:
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+class TestSize:
+    """The Size column (NDI-matlab ef7bbac2): totalSize, in decimal units."""
+
+    def entries(self):
+        return CloudDatasetBrowser.entries_from_list(
+            [
+                {"id": "1", "name": "a", "totalSize": 39217000000},
+                {"id": "2", "name": "b", "totalSize": 512},
+                {"id": "3", "name": "c"},
+            ]
+        )
+
+    def test_size_is_read_sorted_and_shown(self):
+        import math
+
+        b = CloudDatasetBrowser
+        e = self.entries()
+        assert e[0]["totalSize"] == 39217000000
+        assert math.isnan(e[2]["totalSize"])
+        ids = lambda d: [x["id"] for x in b.sort_entries(e, "Size", d)]  # noqa: E731
+        assert ids(False) == ["2", "1", "3"]  # unknown last
+        assert ids(True) == ["1", "2", "3"]
+        rows = b.entries_to_rows(e)
+        column = COLUMN_NAMES.index("Size")
+        assert [r[column] for r in rows] == ["39.2 GB", "512 B", "(unknown)"]
+        assert all(len(r) == len(COLUMN_NAMES) for r in rows)
+        lines = "\n".join(b.details_text(e[0], False))
+        assert "Size:          39.2 GB (39217000000 bytes)" in lines
+        assert b.merge_entry(e[2], e[0])["totalSize"] == 39217000000
+
+    def test_size_text(self):
+        import math
+
+        f = CloudDatasetBrowser.size_text
+        assert f(math.nan) == "(unknown)"
+        assert f(None) == "(unknown)"
+        assert f(0) == "0 B"
+        assert f(999) == "999 B"
+        assert f(1000) == "1.00 kB"
+        assert f(52400000) == "52.4 MB"
+        assert f(999600) == "1.00 MB"
+        assert f(123456789012) == "123 GB"
+        assert f(2.5e12) == "2.50 TB"
+
+    def test_size_detail_text(self):
+        f = CloudDatasetBrowser.size_detail_text
+        assert f(512) == "512 B"
+        assert f(None) == "(unknown)"

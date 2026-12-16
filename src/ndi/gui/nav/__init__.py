@@ -33,6 +33,7 @@ from .progress_pane import ProgressPane
 from .session_info import SessionInfo
 from .status_icon import status_icon, statusIcon
 from .update_dialog import UpdateDialog
+from .upload_options_dialog import UploadOptionsDialog
 
 __all__ = [
     "datasets_cloud",
@@ -50,4 +51,5 @@ __all__ = [
     "status_icon",
     "statusIcon",
     "UpdateDialog",
+    "UploadOptionsDialog",
 ]

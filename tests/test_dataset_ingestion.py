@@ -452,6 +452,9 @@ class TestUploadDatasetRefusesUningestedDatasets:
         """uploadDataset takes Any; a stand-in dataset keeps working."""
 
         class MinimalDataset:
+            # the name of the remote dataset defaults to the reference
+            reference = "minimal"
+
             def __init__(self):
                 self.docs = []
 

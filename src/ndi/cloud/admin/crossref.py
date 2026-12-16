@@ -9,6 +9,7 @@ MATLAB equivalent: +ndi/+cloud/+admin/+crossref/Constants.m,
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -222,25 +223,63 @@ def convertFunding(
     ]
 
 
+def licenseUrl(licenseName: str) -> str:
+    """The web page of a license, from its name.
+
+    MATLAB equivalent: +crossref/+conversion/licenseUrl.m
+
+    The Creative Commons 4.0 licenses and CC0 are recognized in any common
+    spelling: ``'CC-BY-4.0'``, ``'CC BY 4.0'``, ``'ccBy4_0'`` and
+    ``'Creative Commons Attribution 4.0 International'`` all give
+    ``https://creativecommons.org/licenses/by/4.0/``.
+
+    For any other license MATLAB asks the openMINDS license list. Python
+    has no such list, and returns ``''``.
+    """
+    key = str(licenseName).lower()
+    for old, new in (
+        ("creative commons", "cc"),
+        ("international", ""),
+        ("universal", ""),
+        ("noncommercial", "nc"),
+        ("non-commercial", "nc"),
+        ("noderivatives", "nd"),
+        ("no derivatives", "nd"),
+        ("sharealike", "sa"),
+        ("share alike", "sa"),
+        ("attribution", "by"),
+    ):
+        key = key.replace(old, new)
+    key = re.sub(r"[^a-z0-9]", "", key)  # drop spaces, hyphens, dots, underscores
+    return _CREATIVE_COMMONS_URLS.get(key, "")
+
+
+_CREATIVE_COMMONS_URLS = {
+    "ccby40": "https://creativecommons.org/licenses/by/4.0/",
+    "ccbysa40": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "ccbync40": "https://creativecommons.org/licenses/by-nc/4.0/",
+    "ccbyncsa40": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    "ccbynd40": "https://creativecommons.org/licenses/by-nd/4.0/",
+    "ccbyncnd40": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+    "cc010": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "cc0": "https://creativecommons.org/publicdomain/zero/1.0/",
+}
+
+
 def convertLicense(
     dataset_metadata: dict[str, Any],
 ) -> dict[str, str]:
     """Convert license information to Crossref AiProgram format.
 
     MATLAB equivalent: +crossref/+conversion/convertLicense.m
+
+    Returns ``{"name": ..., "url": ...}``, or ``{}`` if the dataset has no
+    license. The url is the one given with the license, if any, and
+    otherwise the one :func:`licenseUrl` finds for its name.
     """
     license_info = dataset_metadata.get("license", "")
     if not license_info:
         return {}
-
-    # Map common license names to URLs
-    LICENSE_URLS = {
-        "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/",
-        "CC-BY-SA-4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
-        "CC-BY-NC-4.0": "https://creativecommons.org/licenses/by-nc/4.0/",
-        "CC-BY-NC-SA-4.0": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
-        "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
-    }
 
     if isinstance(license_info, dict):
         name = license_info.get("name", "")
@@ -248,16 +287,13 @@ def convertLicense(
     else:
         name = str(license_info)
         url = ""
-
-    # Normalize name
-    normalized = name.replace("ccByNcSa4_0", "CC-BY-NC-SA-4.0")
-    if "Attribution 4.0" in normalized:
-        normalized = "CC-BY-4.0"
+    if not name:
+        return {}
 
     if not url:
-        url = LICENSE_URLS.get(normalized, "")
+        url = licenseUrl(name)
 
-    return {"name": normalized or name, "url": url} if name else {}
+    return {"name": name, "url": url}
 
 
 def convertRelatedPublications(

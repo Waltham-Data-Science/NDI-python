@@ -194,7 +194,7 @@ functions:
 
   - name: convertLicense
     matlab_path: "+ndi/+cloud/+admin/+crossref/+conversion/convertLicense.m"
-    matlab_last_sync_hash: "fe64a9f5"
+    matlab_last_sync_hash: "00292501"
     python_path: "ndi/cloud/admin/crossref.py"
     input_arguments:
       - name: dataset_metadata
@@ -206,6 +206,29 @@ functions:
     decision_log: >
       MATLAB places this in +crossref/+conversion. Python places it
       in crossref.py. Exact name match.
+      NDI-matlab 00292501 (2026-12-15): the web page of the license comes
+      from licenseUrl, ported with it. Python returns the license name as
+      given, with the url, where it used to rewrite two spellings of the
+      name; nothing read the rewritten name.
+
+  - name: licenseUrl
+    matlab_path: "+ndi/+cloud/+admin/+crossref/+conversion/licenseUrl.m"
+    matlab_last_sync_hash: "00292501"
+    python_path: "ndi/cloud/admin/crossref.py"
+    status: ported_differently
+    input_arguments:
+      - name: licenseName
+        type_matlab: "string"
+        type_python: "str"
+    output_arguments:
+      - name: url
+        type_matlab: "string"
+        type_python: "str"
+    decision_log: >
+      The Creative Commons 4.0 licenses and CC0 are recognized with the
+      same rules and give the same web pages as in MATLAB. For any other
+      license MATLAB asks openminds.core.License.fromName and raises if the
+      name is unknown; Python has no openMINDS license list and returns ''.
 
   - name: convertRelatedPublications
     matlab_path: "+ndi/+cloud/+admin/+crossref/+conversion/convertRelatedPublications.m"

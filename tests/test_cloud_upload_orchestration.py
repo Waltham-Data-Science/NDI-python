@@ -66,10 +66,11 @@ def _doc_count(ds) -> int:
 @pytest.fixture
 def captured(monkeypatch):
     """Stub the cloud API and record what would have been sent."""
-    box: dict = {"docs": None, "created": 0}
+    box: dict = {"docs": None, "created": 0, "names": []}
 
     def create_dataset(org, name, client=None):
         box["created"] += 1
+        box["names"].append(name)
         return {"id": f"CLOUD-{box['created']}"}
 
     def upload_docs(cloud_id, doc_jsons, client=None, **kw):
@@ -216,3 +217,31 @@ class TestSyncHelpersSeeTheLocalSide:
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+class TestTheNameOfTheRemoteDataset:
+    """NDI-matlab 99e58d49: the name defaults to the dataset's reference."""
+
+    def test_default_is_the_reference(self, dataset, captured):
+        orch.uploadDataset(dataset, sync_files=False, client=FakeClient())
+        assert captured["names"] == [dataset.reference]
+        assert captured["names"] != ["Unnamed ndi_dataset"]
+
+    def test_remote_name_wins(self, dataset, captured):
+        orch.uploadDataset(dataset, remote_name="other", sync_files=False, client=FakeClient())
+        assert captured["names"] == ["other"]
+
+    def test_no_reference_and_no_name_fails_with_a_message(self, captured):
+        class Nameless:
+            reference = ""
+
+            def isIngested(self):
+                return True, ""
+
+        ok, cloud_id, message = orch.uploadDataset(
+            Nameless(), upload_as_new=True, sync_files=False, client=FakeClient()
+        )
+        assert ok is False
+        assert cloud_id == ""
+        assert "provide remote_name" in message
+        assert captured["created"] == 0

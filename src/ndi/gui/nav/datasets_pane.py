@@ -813,13 +813,65 @@ class DatasetsPane(NavPane):
             return self._report_cloud_info(node, dataset, datasets_cloud.cloud_info(dataset))
         if action != "upload":
             raise ValueError(f"Unknown cloud action {action!r}.")
+        title = "Upload to Cloud"
+        try:
+            organizations = self._upload_organizations()
+            if not organizations:
+                self._alert(
+                    "Your NDI Cloud account does not belong to any organizations.",
+                    title,
+                    success=False,
+                )
+                return None
+            upload_arguments = self._ask_upload_options(
+                datasets_model.dataset_label(dataset), organizations
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._alert(str(exc), title, success=False)
+            return None
+        if upload_arguments is None:
+            return None
         result = datasets_cloud.upload_dataset(
             dataset,
             organization_chooser=lambda labels, prompt: self._ask_choice(
                 labels, prompt, "Select organization"
             ),
+            **upload_arguments,
         )
         return self._report(node, result)
+
+    def _upload_organizations(self) -> list[dict[str, Any]]:
+        """The user's organizations, marked for the upload options window.
+
+        The list is asked from the server, since the user may have joined an
+        organization since login; if that fails, the list cached at login is
+        used. An administrator can upload to any organization they belong to,
+        so for one every organization is marked as allowing upload (the
+        server is asked whether the user is one only when some organization
+        is not already marked).
+        """
+        from ...cloud import internal
+        from .upload_options_dialog import UploadOptionsDialog
+
+        try:
+            organizations = internal.getOrganizations(refresh=True)
+        except Exception:  # noqa: BLE001 - fall back to the list cached at login
+            organizations = internal.getOrganizations()
+        if not organizations:
+            return []
+        is_admin = (
+            not all(bool(o.get("canUploadDataset")) for o in organizations)
+            and internal.userIsAdmin()
+        )
+        return UploadOptionsDialog.upload_organizations(organizations, is_admin)
+
+    def _ask_upload_options(
+        self, dataset_name: str, organizations: list[dict[str, Any]]
+    ) -> dict[str, Any] | None:
+        """Show the upload options window. The upload arguments, or None if cancelled."""
+        from .upload_options_dialog import UploadOptionsDialog
+
+        return UploadOptionsDialog.ask(dataset_name, organizations, parent=self._parent_widget())
 
     def _report_cloud_info(self, node: Any, dataset: Any, result: Any) -> Any:
         """Show "Cloud info..." in its own window: name, local path, cloud id.
