@@ -15,6 +15,7 @@ from typing import Any
 
 from ...ido import ndi_ido
 from ...util.classname import ndi_matlab_classname
+from ...util.matlab_regex import matlab_to_python_regex
 
 
 class ndi_daq_metadatareader(ndi_ido):
@@ -73,6 +74,15 @@ class ndi_daq_metadatareader(ndi_ido):
         """Get the TSV file pattern."""
         return self._tab_separated_file_parameter
 
+    def _files_matching_pattern(self, epochfiles: list[str]) -> list[str]:
+        """The epoch files that match the file pattern, a MATLAB regexp."""
+        if not self._tab_separated_file_parameter:
+            return []
+        pattern = re.compile(
+            matlab_to_python_regex(self._tab_separated_file_parameter), re.IGNORECASE
+        )
+        return [f for f in epochfiles if pattern.search(f)]
+
     def readmetadata(
         self,
         epochfiles: list[str],
@@ -98,11 +108,7 @@ class ndi_daq_metadatareader(ndi_ido):
             return []
 
         # Find matching files
-        pattern = re.compile(self._tab_separated_file_parameter, re.IGNORECASE)
-        matches = []
-        for f in epochfiles:
-            if pattern.search(f):
-                matches.append(f)
+        matches = self._files_matching_pattern(epochfiles)
 
         if len(matches) > 1:
             raise ValueError(

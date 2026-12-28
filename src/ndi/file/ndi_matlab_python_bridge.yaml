@@ -280,7 +280,14 @@ classes:
         output_arguments:
           - name: epochprobemap
             type_python: "Any | None"
-        decision_log: "Exact match. Arg name N matches MATLAB."
+        decision_log: >
+          The map is built with epochprobemap_class, as in MATLAB: from the
+          file with the class's from_file, if it has one, or else from a
+          tab-separated table. Until 2026-12-28 that class was ignored.
+          Differences: one entry is returned as an object, not a list; there
+          is no map (None) if the file does not exist or a table cannot be
+          read; and an unknown class is replaced by ndi.epoch.epochprobemap,
+          with a warning, where MATLAB raises an error.
 
       - name: epochprobemapfilename
         input_arguments:

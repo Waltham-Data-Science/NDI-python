@@ -226,9 +226,17 @@ class TestVhlabEpochProbeMap:
         with pytest.raises(FileNotFoundError, match="subject.txt"):
             ndi_setup_epoch_epochprobemap_daqsystem_vhlab.from_file(str(ref))
 
-    def test_unported_vhlab_forms_say_so(self, tmp_path):
-        """The other vhlab epoch files are not guessed at."""
-        f = tmp_path / "vhintan_channelgrouping.txt"
+    def test_an_unknown_file_is_rejected(self, tmp_path):
+        """A file that is not a vhlab epoch file is not guessed at."""
+        (tmp_path / "subject.txt").write_text("s@vhlab.org\n")
+        epochdir = tmp_path / "t00001"
+        epochdir.mkdir()
+        f = epochdir / "epochprobemap.txt"
         f.write_text("x\n")
-        with pytest.raises(NotImplementedError, match="reference.txt"):
+        with pytest.raises(ValueError, match="channelgrouping"):
             ndi_setup_epoch_epochprobemap_daqsystem_vhlab.from_file(str(f))
+
+    def test_unknown_probe_type_rejected(self, tmp_path):
+        ref = self._write(tmp_path, "name\tref\ttype\ntp\t1\tnosuchtype\n")
+        with pytest.raises(ValueError, match="Unknown probe type"):
+            ndi_setup_epoch_epochprobemap_daqsystem_vhlab.from_file(ref)

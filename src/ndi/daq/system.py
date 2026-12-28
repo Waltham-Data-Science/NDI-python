@@ -8,6 +8,7 @@ data reading, and metadata reading for a complete data acquisition system.
 from __future__ import annotations
 
 import logging
+import warnings
 from typing import Any
 
 import numpy as np
@@ -85,6 +86,31 @@ def _serialize_epochnode(node: dict[str, Any]) -> None:
         node["epochprobemap"] = [_serialize_single_epochprobemap(item) for item in epm]
     elif epm is not None and not isinstance(epm, (dict, str)):
         node["epochprobemap"] = _serialize_single_epochprobemap(epm)
+
+
+def _metadatareader_from_document(session: Any, document: Any) -> Any:
+    """Build the metadata reader a daqmetadatareader document describes.
+
+    The class is the one named in ``ndi_daqmetadatareader_class``. A class
+    with no Python counterpart is replaced, with a warning, by the base
+    reader, which can still read epochs that are already ingested; MATLAB,
+    which has every class, raises an error for an unknown one.
+    """
+    from ..class_registry import get_class
+    from .metadatareader import ndi_daq_metadatareader
+
+    props = document.document_properties
+    class_name = props.get("daqmetadatareader", {}).get("ndi_daqmetadatareader_class", "")
+    cls = get_class(class_name)
+    if cls is None or not issubclass(cls, ndi_daq_metadatareader):
+        warnings.warn(
+            f"Unknown DAQ metadata reader class {class_name!r}; using the base "
+            "ndi.daq.metadatareader, which reads tab-separated files and "
+            "ingested epochs only. Register the class in ndi.class_registry.",
+            stacklevel=2,
+        )
+        cls = ndi_daq_metadatareader
+    return cls(session=session, document=document)
 
 
 class ndi_daq_system(ndi_ido):
@@ -194,14 +220,7 @@ class ndi_daq_system(ndi_ido):
         for mid in metadata_ids:
             m_docs = session.database_search(ndi_query("base.id") == mid)
             if len(m_docs) == 1:
-                from .metadatareader import ndi_daq_metadatareader
-
-                try:
-                    metadata_readers.append(
-                        ndi_daq_metadatareader(session=session, document=m_docs[0])
-                    )
-                except Exception:
-                    pass
+                metadata_readers.append(_metadatareader_from_document(session, m_docs[0]))
         self._daqmetadatareaders = metadata_readers
 
         # Reconstruct reader from its document
@@ -600,9 +619,11 @@ class ndi_daq_system(ndi_ido):
         if self._filenavigator is None:
             return []
 
-        epochfiles = self._filenavigator.getepochfiles(epoch)
+        epochfiles, _ = self._filenavigator.getepochfiles(epoch)
         reader = self._daqmetadatareaders[channel - 1]
 
+        if self._filenavigator.isingested(epochfiles):
+            return reader.readmetadata_ingested(epochfiles, self.session)
         return reader.readmetadata(epochfiles)
 
     def ingest(

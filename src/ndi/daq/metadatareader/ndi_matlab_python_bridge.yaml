@@ -65,7 +65,9 @@ classes:
           - name: parameters
             type_python: "list[dict[str, Any]]"
         decision_log: >
-          Exact match. Reads tab-separated file matching the pattern.
+          Exact match. Reads tab-separated file matching the pattern, a MATLAB
+          regular expression (\< and \> are translated; until 2026-12-28 a
+          pattern with them matched no file).
           Raises ValueError if no match or multiple matches.
 
       - name: readmetadatafromfile
@@ -179,10 +181,9 @@ classes:
       object is read this way.
       Values are plain Python numbers, strings, lists and dicts, as ingestion
       writes them to JSON. Tests: tests/test_newstim_stims.py.
-      KNOWN GAP, not specific to this class: ndi_daq_system builds every
-      metadata reader of a stored DAQ system as the base class, whatever
-      ndi_daqmetadatareader_class says, so a session does not reach this
-      reader; it has to be made directly.
+      A DAQ system loaded from a session now uses this class; until
+      2026-12-28 it built the base class whatever ndi_daqmetadatareader_class
+      said (see ndi.daq.system).
 
     properties:
       - name: STIM_FILE_PATTERN
@@ -315,6 +316,15 @@ classes:
     python_path: "ndi/daq/metadatareader/nielsenlab_stims.py"
     python_class: "ndi_daq_metadatareader_NielsenLabStims"
     inherits: "ndi.daq.metadatareader"
+    decision_log: >
+      2026-12-28: readmetadatafromfile added. Without it a reader with a file
+      pattern -- every one a DAQ system makes -- parsed the .analyzer file as
+      text, and reading analyzer.mat lost the condition-specific parameters.
+      The first output of +setup/+stimulus/+kjnielsenlab/
+      extractStimulusParameters.m is computed here. ONE DIFFERENCE: MATLAB
+      also raises an error for unusable or duplicate trial numbers, which
+      only its second output (the display order) uses; that is not checked.
+      Tests: tests/test_stored_daq_system_classes.py.
 
     properties:
       - name: ANALYZER_FILE_PATTERN
@@ -352,8 +362,23 @@ classes:
           - name: parameters
             type_python: "list[dict[str, Any]]"
         decision_log: >
-          Exact match. Reads from analyzer.mat via scipy.io.loadmat.
-          Falls back to TSV reading from base class.
+          With a file pattern (tsv_pattern), the matching file is read with
+          readmetadatafromfile, as in MATLAB, and an error in it is raised.
+          Python-only: with no pattern, or no file that matches it,
+          analyzer.mat is read if it is among the files, and the result is
+          empty if not.
+
+      - name: readmetadatafromfile
+        input_arguments:
+          - name: filepath
+            type_matlab: "char"
+            type_python: "str"
+            decision_log: "Named file in MATLAB; filepath as in the Python base class."
+        output_arguments:
+          - name: parameters
+            type_matlab: "cell array of struct"
+            type_python: "list[dict[str, Any]]"
+        decision_log: "Exact match. Errors name the file."
 
     static_methods:
       - name: extract_stimulus_parameters
@@ -365,8 +390,9 @@ classes:
           - name: parameters
             type_python: "list[dict[str, Any]]"
         decision_log: >
-          Exact match. Extracts parameters from Analyzer struct
-          (M, P.param, loops.conds fields).
+          Extracts parameters from Analyzer struct (M, P.param, loops.conds
+          fields). Returns an empty list for an unusable struct, where
+          MATLAB raises an error; readmetadatafromfile raises it.
 
       - name: extract_display_order
         input_arguments:

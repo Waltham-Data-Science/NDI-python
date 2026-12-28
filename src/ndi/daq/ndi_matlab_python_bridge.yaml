@@ -939,6 +939,11 @@ classes:
           content -- and Python pluralised it to daqmetadatareaders. Since
           NDI-python#295 both names read the same list; daqmetadatareaders
           stays the name the port uses internally.
+          Loaded from a document, each reader has the class named in
+          ndi_daqmetadatareader_class, as in MATLAB; until 2026-12-28 it was
+          always the base class. An unknown class is replaced by the base
+          class, with a warning, where MATLAB raises an error, so that
+          ingested epochs can still be read.
 
       - name: session
         type_matlab: "ndi.session"
@@ -1079,6 +1084,10 @@ classes:
             type_python: "list[dict[str, Any]]"
         decision_log: >
           Semantic Parity: epoch and channel are 1-indexed (user concepts).
+          Ingested epochs are read with readmetadata_ingested, as in MATLAB.
+          Until 2026-12-28 every call failed, because the epoch id was passed
+          on to the reader with the files. Python returns an empty list if
+          there is no metadata reader, where MATLAB raises an error.
 
       - name: ingest
         input_arguments:
@@ -1574,3 +1583,10 @@ imaging_and_readers:
       (vhaudreybpod_stims.py), matching the other metadata readers in this
       package -- newstim_stims.py, nielsenlab_stims.py, rayolab_stims.py --
       whose MATLAB counterparts are likewise CamelCase class files.
+      2026-12-28: readmetadatafromfile and the static method
+      readAudreyBPodJson ported (MATLAB 665bbb0d1). Python returned the JSON
+      file's contents as one parameter set, not one set for each of the 7
+      stimuli, and parsed the file as a table when given a file pattern.
+      Python-only: with no pattern, or no file that matches it, a
+      *_summary_log.json among the files is read, and the result is empty if
+      there is none.

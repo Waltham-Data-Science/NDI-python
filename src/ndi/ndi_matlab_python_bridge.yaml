@@ -1492,16 +1492,19 @@ not_applicable:
     decision_log: >
       Entry added 2026-12-28, examined against NDI-matlab f46f9a79e; the class
       was ported earlier without one. MATLAB's constructor takes a file name;
-      in Python that is the class method from_file. Of the epoch files MATLAB
-      understands, two are ported: reference.txt (vhprairieview) and, new in
-      f46f9a79e, stims_alt.mat (vhprojector_spike2: seven stimulator entries,
-      mk1-mk3, e1-e3, md1). stimtimes.txt, vhtaste_sync.txt,
-      *_stimulus_triggers_log.tsv and *_channelgrouping.txt are not, and
-      from_file raises NotImplementedError for them.
-      KNOWN GAP, older than this entry: ndi.file.navigator reads every epoch
-      probe map file as a table and does not use epochprobemap_class, so a
-      vhlab session's navigators do not call from_file; it has to be called
-      directly.
+      in Python that is the class method from_file, which file navigators call
+      for this epochprobemap_class. All of MATLAB's epoch files are read:
+      reference.txt, stimtimes.txt, stims_alt.mat, vhtaste_sync.txt,
+      *_stimulus_triggers_log.tsv and *_channelgrouping.txt.
+      SUSPECTED MATLAB BUG, copied: for *_channelgrouping.txt MATLAB finds the
+      row of reference.txt with intersect(tf_name,tf_ref), which intersects
+      the values 0 and 1, not the matching positions. The type is therefore
+      always that of the first row, and a reference.txt with several
+      different names and references is an error. See _reference_type.
+      The serialized form (one argument with a newline) is read by the
+      navigator. channel_list accepts numbers, first:last ranges, commas and
+      brackets, not every MATLAB expression.
+      Tests: tests/test_vhprairieview.py, tests/test_stored_daq_system_classes.py.
 
     methods:
       - name: from_file

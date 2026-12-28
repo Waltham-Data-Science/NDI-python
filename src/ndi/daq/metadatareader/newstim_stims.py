@@ -135,8 +135,7 @@ class ndi_daq_metadatareader_NewStimStims(ndi_daq_metadatareader):
         # error while reading it is not hidden by reading another file: for
         # the projector stimulus computer that would give the parameters of
         # the visual stimulus computer's stims.mat.
-        pattern = self._tab_separated_file_parameter
-        if pattern and any(re.search(pattern, f, re.IGNORECASE) for f in epochfiles):
+        if self._files_matching_pattern(epochfiles):
             return super().readmetadata(epochfiles)
 
         # Look for stims.mat

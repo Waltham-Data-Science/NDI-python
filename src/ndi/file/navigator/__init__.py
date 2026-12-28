@@ -11,6 +11,7 @@ import fnmatch
 import hashlib
 import os
 import re
+import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -541,7 +542,7 @@ class ndi_file_navigator(ndi_ido):
                 efi = props["epochfiles_ingested"]
                 epm = efi.get("epochprobemap")
                 if isinstance(epm, str):
-                    epm = self._parse_epochprobemap_tsv(epm)
+                    epm = self._parse_epochprobemap_tsv(epm, self._epochprobemap_python_class())
                 epochs.append(
                     {
                         "epoch_id": efi["epoch_id"],
@@ -778,7 +779,7 @@ class ndi_file_navigator(ndi_ido):
                 props = doc.document_properties
                 epm = props["epochfiles_ingested"].get("epochprobemap")
                 if isinstance(epm, str):
-                    return self._parse_epochprobemap_tsv(epm)
+                    return self._parse_epochprobemap_tsv(epm, self._epochprobemap_python_class())
                 return epm
 
         # Try to find a probe map file within the epoch files
@@ -788,62 +789,80 @@ class ndi_file_navigator(ndi_ido):
             for pat in epm_patterns:
                 glob_pat = pat.replace("#", "*")
                 if fnmatch.fnmatch(fname, glob_pat):
-                    return self._load_epochprobemap_file(f)
+                    return self._epochprobemap_from_file(f)
                 try:
                     if re.search(matlab_to_python_regex(pat), fname):
-                        return self._load_epochprobemap_file(f)
+                        return self._epochprobemap_from_file(f)
                 except re.error:
                     pass
 
         # Fall back to generated probe map file
         filename = self.epochprobemapfilename(epoch_number)
         if filename and Path(filename).is_file():
-            return self._load_epochprobemap_file(filename)
+            return self._epochprobemap_from_file(filename)
 
         return None
 
+    def _epochprobemap_python_class(self) -> type:
+        """The Python class that ``epochprobemap_class`` names.
+
+        A class with no Python counterpart is replaced, with a warning, by
+        ndi.epoch.epochprobemap; MATLAB raises an error for an unknown one.
+        """
+        from ...class_registry import get_class
+        from ...epoch.epochprobemap import ndi_epoch_epochprobemap
+
+        name = self._epochprobemap_class
+        if not name:
+            return ndi_epoch_epochprobemap
+        cls = get_class(name)
+        if cls is None or not issubclass(cls, ndi_epoch_epochprobemap):
+            warnings.warn(
+                f"Unknown epoch probe map class {name!r}; using ndi.epoch.epochprobemap. "
+                "Register the class in ndi.class_registry.",
+                stacklevel=2,
+            )
+            return ndi_epoch_epochprobemap
+        return cls
+
+    def _epochprobemap_from_file(self, filepath: str) -> Any | None:
+        """Build the epoch probe map from a file, with ``epochprobemap_class``.
+
+        A class that reads its own kind of file has a ``from_file`` class
+        method (MATLAB's one-argument constructor), and an error in it is
+        raised. For any other class the file is a tab-separated table.
+        """
+        cls = self._epochprobemap_python_class()
+        if hasattr(cls, "from_file"):
+            maps = cls.from_file(filepath)
+            if len(maps) == 1:
+                return maps[0]
+            return maps if maps else None
+        return self._load_epochprobemap_file(filepath, cls)
+
     @staticmethod
-    def _load_epochprobemap_file(filepath: str) -> Any | None:
+    def _load_epochprobemap_file(filepath: str, cls: type | None = None) -> Any | None:
         """Load an epoch probe map from a TSV file.
 
         The file format is tab-separated with a header row:
         ``name  reference  type  devicestring  subjectstring``
         """
-        from ...epoch.epochprobemap import ndi_epoch_epochprobemap as EpochProbeMap
-
         try:
             with open(filepath, encoding="utf-8") as f:
-                lines = f.read().strip().splitlines()
-            if len(lines) < 2:
-                return None
-            # Skip header, parse data lines
-            maps = []
-            for line in lines[1:]:
-                parts = line.split("\t")
-                if len(parts) >= 3:
-                    maps.append(
-                        EpochProbeMap(
-                            name=parts[0].strip(),
-                            reference=int(parts[1].strip()),
-                            type=parts[2].strip(),
-                            devicestring=parts[3].strip() if len(parts) > 3 else "",
-                            subjectstring=parts[4].strip() if len(parts) > 4 else "",
-                        )
-                    )
-            if len(maps) == 1:
-                return maps[0]
-            return maps if maps else None
+                return ndi_file_navigator._parse_epochprobemap_tsv(f.read(), cls)
         except Exception:
             return None
 
     @staticmethod
-    def _parse_epochprobemap_tsv(tsv_text: str) -> Any | None:
+    def _parse_epochprobemap_tsv(tsv_text: str, cls: type | None = None) -> Any | None:
         """Parse an epoch probe map from a TSV-formatted string.
 
         Same format as ``_load_epochprobemap_file`` but from a string rather
-        than a file on disk.
+        than a file on disk. The entries are of class *cls*, by default
+        ndi.epoch.epochprobemap.
         """
-        from ...epoch.epochprobemap import ndi_epoch_epochprobemap as EpochProbeMap
+        if cls is None:
+            from ...epoch.epochprobemap import ndi_epoch_epochprobemap as cls
 
         lines = tsv_text.strip().splitlines()
         if len(lines) < 2:
@@ -853,7 +872,7 @@ class ndi_file_navigator(ndi_ido):
             parts = line.split("\t")
             if len(parts) >= 3:
                 maps.append(
-                    EpochProbeMap(
+                    cls(
                         name=parts[0].strip(),
                         reference=int(parts[1].strip()),
                         type=parts[2].strip(),

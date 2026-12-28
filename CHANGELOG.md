@@ -31,6 +31,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A DAQ system loaded from a session uses the metadata reader class its
+  document names.** It always built the base `ndi.daq.metadatareader`, never
+  `NewStimStims` or another lab's class. `ndi.daq.system.getmetadata` also
+  works again: it failed on every epoch, and it now reads ingested ones.
+  `NielsenLabStims` and `VHAudreyBPod` read their own files when given a file
+  pattern, and a pattern with MATLAB's `\>` now matches.
+
+- **File navigators build probe maps with their `epochprobemap_class`.** It
+  was ignored, so vhlab DAQ systems got no stimulator probes from raw files.
+  `ndi.setup.epoch.epochprobemap_daqsystem_vhlab` now reads all of vhlab's
+  epoch files: also `stimtimes.txt`, `vhtaste_sync.txt`,
+  `*_stimulus_triggers_log.tsv` and `*_channelgrouping.txt`.
+
 - **Cloud file downloads are retried when the connection fails** (MATLAB
   VH-Lab/NDI-matlab#1479). `ndi.cloud.api.files.getFile` makes up to 3
   attempts, removes a partial file, and returns False where a connection
