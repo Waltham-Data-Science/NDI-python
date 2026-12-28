@@ -2,9 +2,10 @@
 ndi.setup.epoch.epochprobemap_daqsystem_vhlab - vhlab epoch probe maps.
 
 Builds epoch probe maps from the small text files vhlab writes beside each
-epoch's data. This port covers the ``reference.txt`` form used by the
-PrairieView 2-photon (image-series) DAQ system, which is what
-``vhprairieview`` needs (issue #71).
+epoch's data. This port covers two forms: ``reference.txt``, used by the
+PrairieView 2-photon (image-series) DAQ system ``vhprairieview`` (issue #71),
+and ``stims_alt.mat``, the record of the projector stimulus computer, used by
+``vhprojector_spike2``.
 
 vhlab's other forms -- ``*_channelgrouping.txt``, ``stimtimes.txt``,
 ``vhtaste_sync.txt`` and ``*_stimulus_triggers_log.tsv`` -- are implemented in
@@ -31,6 +32,9 @@ _PROBE_TYPE_ALIASES = {"prairietp": "two-photon-imaging"}
 #: system's single logical image channel.
 _PRAIRIEVIEW_DEVICESTRING = "vhprairieview:image1"
 
+#: The channels of the projector stimulator, one probe map entry each.
+_PROJECTOR_CHANNELS = ("mk1", "mk2", "mk3", "e1", "e2", "e3", "md1")
+
 
 class ndi_setup_epoch_epochprobemap_daqsystem_vhlab(ndi_epoch_epochprobemap__daqsystem):
     """Epoch probe map for vhlab DAQ systems."""
@@ -41,13 +45,17 @@ class ndi_setup_epoch_epochprobemap_daqsystem_vhlab(ndi_epoch_epochprobemap__daq
     def from_file(cls, filename: str) -> list[ndi_setup_epoch_epochprobemap_daqsystem_vhlab]:
         """Build the probe maps described by one vhlab epoch file.
 
-        Only ``reference.txt`` is understood; see the module docstring.
+        Only ``reference.txt`` and ``stims_alt.mat`` are understood; see the
+        module docstring.
         """
         basename = os.path.basename(filename)
+        if basename == "stims_alt.mat":
+            return cls._from_stims_alt_mat(filename)
         if basename != "reference.txt":
             raise NotImplementedError(
                 f"{basename!r} is not a vhlab epoch file this port understands. "
-                "Only reference.txt (PrairieView 2-photon) is implemented; see "
+                "Only reference.txt (PrairieView 2-photon) and stims_alt.mat "
+                "(projector stimulus computer) are implemented; see "
                 "MATLAB's epochprobemap_daqsystem_vhlab for the other forms."
             )
         return cls._from_reference_txt(filename)
@@ -83,6 +91,26 @@ class ndi_setup_epoch_epochprobemap_daqsystem_vhlab(ndi_epoch_epochprobemap__daq
                 )
             )
         return out
+
+    @classmethod
+    def _from_stims_alt_mat(
+        cls, filename: str
+    ) -> list[ndi_setup_epoch_epochprobemap_daqsystem_vhlab]:
+        """The projector stimulus computer of a two-computer NewStim run.
+
+        The file's presence is all that is used; it is not opened.
+        """
+        subject_id = cls._read_subject_id(filename)
+        return [
+            cls(
+                name="vhprojector_spike2",
+                reference=1,
+                type="stimulator",
+                devicestring=f"vhprojector_spike2:{channel}",
+                subjectstring=subject_id,
+            )
+            for channel in _PROJECTOR_CHANNELS
+        ]
 
     @staticmethod
     def _read_table(filename: str) -> list[dict[str, str]]:

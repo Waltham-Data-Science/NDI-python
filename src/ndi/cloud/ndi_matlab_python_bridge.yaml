@@ -760,7 +760,11 @@ functions:
     output_arguments:
       - name: paths
         type_python: "list[Path]"
-    decision_log: "Python-only helper for single-document file download."
+    decision_log: >
+      Python-only helper for single-document file download.
+      2026-12-28: each file is fetched through ndi.cloud.api.files.getFile, as
+      MATLAB's downloadDatasetFiles does, so a dropped connection is retried
+      (NDI-matlab 2903a9ff3). It called requests.get itself before.
 
   - name: downloadDatasetFiles
     matlab_path: "+ndi/+cloud/+download/downloadDatasetFiles.m"

@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **`vhprojector_spike2`, the vhlab DAQ system of a projector stimulus
+  computer** (MATLAB VH-Lab/NDI-matlab#1440). Its reader
+  `ndi.setup.daq.reader.mfdaq.stimulus.vhlabprojectorspike2` places the light
+  stimuli recorded in `stims_alt.mat` in Spike2 time.
+
 - **Neuropixels-to-Spike2 synchronization for the vhlab vision rig** (MATLAB
   VH-Lab/NDI-matlab#1364: 8d028b7, 0c84004, 375a25f, bf4d7ed, 81da400,
   4a94f96). New vhlab DAQ systems `vhneuropixelsGLX_spike2` (with the new file
@@ -25,6 +30,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   method the rule reads through) is added.
 
 ### Fixed
+
+- **Cloud file downloads are retried when the connection fails** (MATLAB
+  VH-Lab/NDI-matlab#1479). `ndi.cloud.api.files.getFile` makes up to 3
+  attempts, removes a partial file, and returns False where a connection
+  failure used to raise. Dataset and generic file downloads go through it.
+
+- **`ndi.daq.metadatareader.NewStimStims` reads stimulus parameters.** It
+  returned an empty dict for every `stims.mat`. It now also reads
+  `stims_alt.mat`, a plaid's second grating, and the parameters in a stimulus
+  image's file name.
 
 - **`ndi.file.navigator.epochdir` matches patterns that use MATLAB's `#`
   symbol.** No file matched `'#.nidq\.meta\>'`, so the vhlab

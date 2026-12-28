@@ -121,12 +121,12 @@ class TestTheDownloadPathsUseIt:
             def iter_content(chunk_size=8192):
                 yield b"payload"
 
-        def fake_get(url, **kwargs):
+        def fake_get(self, url, **kwargs):
             seen["fetched"] += 1
             return FakeResponse()
 
         monkeypatch.setattr(ndi.cloud.api, "files", FakeFiles, raising=False)
-        monkeypatch.setattr(requests, "get", fake_get)
+        monkeypatch.setattr(requests.Session, "get", fake_get)
         return seen
 
     def test_a_traversing_uid_lands_inside_the_target(self, tmp_path, stubbed_transfer):

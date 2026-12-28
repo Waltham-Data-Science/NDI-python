@@ -104,7 +104,7 @@ def stubbed_transfer(monkeypatch):
             yield b"payload"
 
     monkeypatch.setattr(ndi.cloud.api, "files", FakeFiles, raising=False)
-    monkeypatch.setattr(requests, "get", lambda url, **kw: FakeResponse())
+    monkeypatch.setattr(requests.Session, "get", lambda self, url, **kw: FakeResponse())
     return seen
 
 
@@ -181,7 +181,7 @@ class TestDownloadDatasetFilesReport:
                 return {"downloadUrl": ""}
 
         monkeypatch.setattr(ndi.cloud.api, "files", NoFiles, raising=False)
-        monkeypatch.setattr(requests, "get", lambda url, **kw: None)
+        monkeypatch.setattr(requests.Session, "get", lambda self, url, **kw: None)
 
         report = download.downloadDatasetFiles(
             "ds", [_doc(_file("a", "U1"), _file("b", "U2"))], tmp_path, client=object()

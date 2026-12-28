@@ -81,7 +81,7 @@ class TestAZippedFolderKeepsItsZipExtension:
             def iter_content(chunk_size=0):
                 return [b"PK\x03\x04"]
 
-        monkeypatch.setattr(requests, "get", lambda *a, **k: _Resp())
+        monkeypatch.setattr(requests.Session, "get", lambda *a, **k: _Resp())
 
         ok, err, report = download.downloadGenericFiles(
             _Dataset([doc]),

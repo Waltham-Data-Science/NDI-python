@@ -63,6 +63,9 @@ def _build_registry() -> dict[str, type]:
     from .setup.daq.reader.mfdaq.stimulus.vhaudreybpod import (
         ndi_setup_daq_reader_mfdaq_stimulus_VHAudreyBPod,
     )
+    from .setup.daq.reader.mfdaq.stimulus.vhlabprojectorspike2 import (
+        ndi_setup_daq_reader_mfdaq_stimulus_vhlabprojectorspike2,
+    )
     from .setup.daq.reader.mfdaq.stimulus.vhlabvisspike2 import (
         ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2,
     )
@@ -106,6 +109,7 @@ def _build_registry() -> dict[str, type]:
         ndi_daq_reader_image_ndr,
         ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2,
         ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2nosmr,
+        ndi_setup_daq_reader_mfdaq_stimulus_vhlabprojectorspike2,
         ndi_setup_daq_reader_mfdaq_stimulus_nielsenvisintan,
         ndi_setup_daq_reader_mfdaq_stimulus_nielsenvisneuropixelsglx,
         ndi_setup_daq_reader_mfdaq_stimulus_rayolab_intanseries,
