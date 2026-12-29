@@ -37,6 +37,11 @@ MATLAB file on the newer DAQ systems:
   numbers the NI-DAQ digital lines from 1) is matched against the pulses on
   the first logical channel of ``vhspike2_sync`` (``'aep_t1.5'``, no channel
   number: the channel named in the epoch's probe map).
+- ``vhprojector_spike2`` is a second NewStim computer that drives a projector
+  (patterned optogenetic light), triggered by the visual stimulus computer for
+  each stimulus. It has an epoch only where its record, ``stims_alt.mat``, is
+  in the epoch directory. It shares its other files with ``vhvis_spike2``, so
+  the default filematch rule puts the two on the same clock.
 
 Example::
 

@@ -370,8 +370,6 @@ def _downloadOneFile(
     but it must be SAID, because a silently short download looks exactly
     like a dataset that had fewer files.
     """
-    import requests
-
     # The uid is server-supplied, so it names the local file only after
     # safeLocalFilename has stripped any directory components from it.
     # Decided before the API call: a file that cannot be written anywhere
@@ -401,19 +399,19 @@ def _downloadOneFile(
         logger.warning("Refusing download URL for %s: %s", file_uid, exc)
         return None
 
-    # Download with streaming
-    resp = requests.get(url, timeout=120, stream=True)
-    if resp.status_code != 200:
+    # Through getFile, as MATLAB does, so a dropped connection is retried
+    from .api.files import getFile
+
+    err: dict[str, Any] = {}
+    if not getFile(url, out_path, error_out=err):
+        status = err.get("status")
         logger.warning(
-            "Download of %s from dataset %s returned HTTP %s",
+            "Download of %s from dataset %s %s",
             file_uid,
             dataset_id,
-            resp.status_code,
+            f"returned HTTP {status}" if status else f"failed: {err.get('body', '')}",
         )
         return None
-    with open(out_path, "wb") as fh:
-        for chunk in resp.iter_content(chunk_size=8192):
-            fh.write(chunk)
     return out_path
 
 
@@ -560,9 +558,8 @@ def downloadGenericFiles(
         Tuple of ``(success, error_message, report)`` where *report*
         contains ``downloaded_filenames`` and optionally ``zip_file``.
     """
-    import requests as _requests
-
     from .api import files as files_api
+    from .api.files import getFile
     from .internal import getCloudDatasetIdForLocalDataset
 
     target = Path(target_folder)
@@ -693,12 +690,12 @@ def downloadGenericFiles(
                     logger.warning("Refusing download URL for %s (UID: %s): %s", filename, uid, exc)
                     continue
 
-                resp = _requests.get(url, timeout=300, stream=True)
-                if resp.status_code == 200:
-                    with open(target_path, "wb") as fh:
-                        for chunk in resp.iter_content(chunk_size=65536):
-                            fh.write(chunk)
+                # Through getFile, as MATLAB does, so a dropped connection is
+                # retried. getFile logs the reason for a failure.
+                if getFile(url, target_path, timeout=300):
                     report["downloaded_filenames"].append(filename)
+                else:
+                    logger.warning("Failed to download file %s (UID: %s)", filename, uid)
             except Exception as exc:
                 logger.warning("Failed to download file %s: %s", filename, exc)
 

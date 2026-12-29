@@ -968,7 +968,7 @@ functions:
 
   - name: getFile
     matlab_path: "+ndi/+cloud/+api/+files/getFile.m"
-    matlab_last_sync_hash: "605416a26"
+    matlab_last_sync_hash: "2903a9ff3"
     python_path: "ndi/cloud/api/files.py"
     input_arguments:
       - name: url
@@ -997,6 +997,22 @@ functions:
       transfer site (commit 59cfce5 on this branch). 11d041ff5 is a documentation
       commit on both sides: the docstring now says target_path is overwritten
       without warning.
+      2026-12-28: synchronized with 2903a9ff3, whose code is in
+      +implementation/+files/GetFile.m. A download that fails because of the
+      connection is attempted up to 3 times (pauses of 2 s, then 4 s); an HTTP
+      error is returned at once; a partial file is removed unless target_path
+      was there before. isRetryableCurlStatus becomes a test of the requests
+      exception: a failed connection, name lookup, TLS handshake, timeout or
+      truncated body is retried, and a certificate that does not verify is
+      not (curl exit 60 is not in MATLAB's list either). As in MATLAB, a
+      connection failure now returns False; it raised the requests exception
+      before. error_out then has status 0. A local write failure still
+      raises. ONE DIFFERENCE: curl gives up on a transfer that stays under
+      1 KB/s for 120 s, and requests has no such limit, so here `timeout` is
+      the longest silence allowed (default 120 s) and a transfer that
+      trickles without pausing is not given up. Opening the connection is
+      limited to 30 s on both sides. Tests: tests/test_cloud_getfile_retry.py
+      ports GetFileRetryTest.m.
 
   - name: listFiles
     matlab_path: "+ndi/+cloud/+api/+files/listFiles.m"

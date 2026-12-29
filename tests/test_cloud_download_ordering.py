@@ -91,7 +91,7 @@ def cloud(monkeypatch, tmp_path):
         def iter_content(chunk_size=8192):
             yield PAYLOAD
 
-    def fake_get(url, **kwargs):
+    def fake_get(self, url, **kwargs):
         events["fetched"].append(url.rsplit("/", 1)[-1])
         return FakeResponse()
 
@@ -109,7 +109,7 @@ def cloud(monkeypatch, tmp_path):
     )
 
     monkeypatch.setattr(ndi.cloud.api, "files", FakeFiles, raising=False)
-    monkeypatch.setattr(requests, "get", fake_get)
+    monkeypatch.setattr(requests.Session, "get", fake_get)
     monkeypatch.setattr(ds_api, "getDataset", lambda *a, **k: {"name": "fake"}, raising=False)
     monkeypatch.setattr(
         "ndi.cloud.download.downloadDocumentCollection",

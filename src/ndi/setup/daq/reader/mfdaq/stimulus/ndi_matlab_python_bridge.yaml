@@ -1,7 +1,7 @@
 # ndi_matlab_python_bridge.yaml — src/ndi/setup/daq/reader/mfdaq/stimulus/
 # The Primary Contract for the ndi.setup.daq.reader.mfdaq.stimulus namespace.
 #
-# Only vhlabvisspike2 is recorded here so far. The other readers in this
+# Only the vhlab readers are recorded here so far. The other readers in this
 # package (nielsenvisintan, nielsenvisneuropixelsglx, rayolab_intanseries,
 # vhaudreybpod) have never had bridge entries; they are left for their own
 # change rather than recorded unexamined.
@@ -15,6 +15,111 @@ project_metadata:
 # Classes
 # =========================================================================
 classes:
+
+  # =========================================================================
+  # ndi.setup.daq.reader.mfdaq.stimulus.vhlabprojectorspike2
+  # =========================================================================
+  - name: vhlabprojectorspike2
+    type: class
+    matlab_path: "+ndi/+setup/+daq/+reader/+mfdaq/+stimulus/vhlabprojectorspike2.m"
+    matlab_last_sync_hash: "1851fca7d"
+    python_path: "ndi/setup/daq/reader/mfdaq/stimulus/vhlabprojectorspike2.py"
+    python_class: "ndi_setup_daq_reader_mfdaq_stimulus_vhlabprojectorspike2"
+    inherits: "ndi.setup.daq.reader.mfdaq.stimulus.vhlabvisspike2"
+    decision_log: >
+      Ported 2026-12-28 from NDI-matlab 1851fca7d. The reader of the
+      vhprojector_spike2 DAQ system: a second NewStim computer that drives a
+      projector, whose record is stims_alt.mat. Its clock is mapped to Spike2
+      time with a robust line fit. Registered in ndi.class_registry. MATLAB's
+      error and warning identifiers are the `identifier` attribute of
+      VHLabProjectorSpike2Error (a ValueError) and VHLabProjectorSpike2Warning.
+      As in MATLAB, and unlike the parent class since NDI-matlab 68c2c892, an
+      epoch whose stimtimes.txt has no triggers while stims_alt.mat lists
+      stimuli raises the count mismatch error.
+      Tests: tests/test_vhprojectorSpike2.py ports vhprojectorSpike2Test.m.
+
+    methods:
+      - name: vhlabprojectorspike2
+        kind: constructor
+        input_arguments:
+          - name: varargin
+            type_matlab: "varargin"
+            type_python: "identifier, session, document"
+        output_arguments:
+          - name: obj
+            type_python: "ndi_setup_daq_reader_mfdaq_stimulus_vhlabprojectorspike2"
+        decision_log: "Inherited, as MATLAB's constructor only calls its parent."
+
+      - name: readevents_epochsamples_native
+        input_arguments:
+          - name: channeltype
+            type_python: "str | list[str]"
+          - name: channel
+            type_python: "int | list[int]"
+          - name: epochfiles
+            type_python: "list[str]"
+          - name: t0
+            type_python: "float"
+          - name: t1
+            type_python: "float"
+        output_arguments:
+          - name: timestamps
+            type_python: "np.ndarray | list[np.ndarray]"
+          - name: data
+            type_python: "np.ndarray | list[np.ndarray]"
+        decision_log: "Exact match. Channel numbers are 1-based."
+
+      - name: projectorEvents
+        kind: static
+        input_arguments:
+          - name: epochfiles
+            type_matlab: "cell array of char"
+            type_python: "list[str]"
+        output_arguments:
+          - name: ev
+            type_matlab: "struct"
+            type_python: "dict[str, Any]"
+          - name: epochName
+            type_matlab: "char"
+            type_python: "str"
+        decision_log: "Exact match; the structure is a dict with the same field names."
+
+      - name: fitClock
+        kind: static
+        input_arguments:
+          - name: altTimes
+            type_matlab: "(:,1) double"
+            type_python: "np.ndarray | list[float]"
+          - name: spike2Times
+            type_matlab: "(:,1) double"
+            type_python: "np.ndarray | list[float]"
+          - name: tolerance
+            type_matlab: "(1,1) double {mustBePositive}"
+            type_python: "float"
+            default: "0.1"
+        output_arguments:
+          - name: p
+            type_matlab: "(1,2) double"
+            type_python: "np.ndarray"
+          - name: residual
+            type_matlab: "(:,1) double"
+            type_python: "np.ndarray"
+        decision_log: "Exact match."
+
+      - name: readStimtimes
+        kind: static
+        input_arguments:
+          - name: filename
+            type_matlab: "(1,:) char {mustBeFile}"
+            type_python: "FilePath"
+        output_arguments:
+          - name: stimid
+            type_matlab: "(:,1) double"
+            type_python: "np.ndarray"
+          - name: stimtimes
+            type_matlab: "(:,1) double"
+            type_python: "np.ndarray"
+        decision_log: "Exact match, including where sscanf stops reading a line."
 
   # =========================================================================
   # ndi.setup.daq.reader.mfdaq.stimulus.vhlabvisspike2

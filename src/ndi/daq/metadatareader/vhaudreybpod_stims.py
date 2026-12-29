@@ -14,6 +14,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from pydantic import validate_call
+
 from ..metadatareader import ndi_daq_metadatareader
 
 
@@ -58,12 +60,10 @@ class ndi_daq_metadatareader_VHAudreyBPod(ndi_daq_metadatareader):
         Returns:
             List of parameter dictionaries
         """
-        # First try TSV-based reading from base class
-        if self._tab_separated_file_parameter:
-            try:
-                return super().readmetadata(epochfiles)
-            except (ValueError, FileNotFoundError):
-                pass
+        # With a file pattern, the matching file is read, as in MATLAB, and an
+        # error in it is raised.
+        if self._files_matching_pattern(epochfiles):
+            return super().readmetadata(epochfiles)
 
         # Look for summary_log.json
         summary_file = self._find_summary_file(epochfiles)
@@ -80,28 +80,72 @@ class ndi_daq_metadatareader_VHAudreyBPod(ndi_daq_metadatareader):
                 return f
         return None
 
-    @staticmethod
-    def _read_summary_json(filepath: str) -> list[dict[str, Any]]:
+    def readmetadatafromfile(self, filepath: str) -> list[dict[str, Any]]:
         """
-        Read stimulus parameters from a BPod summary log JSON file.
+        Read metadata from a BPod summary log JSON file.
 
         Args:
-            filepath: Path to the summary_log.json file
+            filepath: Path to the JSON file
 
         Returns:
-            List of parameter dicts
+            List of 7 parameter dicts; see :meth:`readAudreyBPodJson`
         """
+        with open(filepath, encoding="utf-8") as f:
+            return self.readAudreyBPodJson(json.load(f))
+
+    @staticmethod
+    @validate_call
+    def readAudreyBPodJson(S: dict[str, Any]) -> list[dict[str, Any]]:
+        """
+        Convert a VHAudreyBPod structure to stimulus parameters.
+
+        Args:
+            S: The contents of the JSON file
+
+        Returns:
+            One parameter dict per stimulus: entries 1-6 are solenoids 1-6
+            and entry 7 is the wash (water) stimulus
+
+        Raises:
+            KeyError: If ``S`` lacks an expected field
+        """
+        common = {
+            "DelayBeforeNextStim": S["DelayB4NextStim"],
+            "WashDuration": S["WashDuration"],
+            "InterStimulusTime": S["InterStimTime"],
+        }
+        parameters = []
+        for k in range(1, 7):
+            tastant = S[f"Sol{k}_Tastant"]
+            parameters.append(
+                {
+                    "stimid": k,
+                    "isUsed": S[f"Sol{k}"],
+                    "solenoidValve": S[f"Sol{k}Valve"],
+                    "tastant": tastant,
+                    "solenoidOpenDuration": S[f"Stim{k}OpenDuration"],
+                    **common,
+                    "isblank": int(isinstance(tastant, str) and tastant.lower() == "water"),
+                }
+            )
+        parameters.append(
+            {
+                "stimid": 7,
+                "isUsed": 1,  # always used
+                "solenoidValve": S["WaterSolenoidNum"],
+                "tastant": "Water",
+                "solenoidOpenDuration": S["WashDuration"],
+                **common,
+                "isblank": 0,
+            }
+        )
+        return parameters
+
+    def _read_summary_json(self, filepath: str) -> list[dict[str, Any]]:
+        """:meth:`readmetadatafromfile`, but empty for a missing file."""
         if not Path(filepath).is_file():
             return []
-
-        with open(filepath, encoding="utf-8") as f:
-            data = json.load(f)
-
-        if isinstance(data, list):
-            return data
-        if isinstance(data, dict):
-            return [data]
-        return []
+        return self.readmetadatafromfile(filepath)
 
     def __repr__(self) -> str:
         return f"ndi_daq_metadatareader_VHAudreyBPod(id='{self.id[:8]}...')"

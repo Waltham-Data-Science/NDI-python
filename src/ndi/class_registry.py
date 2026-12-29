@@ -27,6 +27,13 @@ _REGISTRY: dict[str, type] | None = None
 
 def _build_registry() -> dict[str, type]:
     """Build the class registry by importing all known NDI classes."""
+    from .daq.metadatareader import (
+        ndi_daq_metadatareader,
+        ndi_daq_metadatareader_NewStimStims,
+        ndi_daq_metadatareader_NielsenLabStims,
+        ndi_daq_metadatareader_RayoLabStims,
+        ndi_daq_metadatareader_VHAudreyBPod,
+    )
     from .daq.reader.image.ndr import ndi_daq_reader_image_ndr
     from .daq.reader.mfdaq.blackrock import ndi_daq_reader_mfdaq_blackrock
     from .daq.reader.mfdaq.cedspike2 import ndi_daq_reader_mfdaq_cedspike2
@@ -39,6 +46,8 @@ def _build_registry() -> dict[str, type]:
     from .element.ensemble import ndi_element_ensemble
     from .element.image import ndi_element_image
     from .element_timeseries import ndi_element_timeseries
+    from .epoch.epochprobemap import ndi_epoch_epochprobemap
+    from .epoch.epochprobemap_daqsystem import ndi_epoch_epochprobemap__daqsystem
     from .file.navigator import ndi_file_navigator
     from .file.navigator.epochdir import ndi_file_navigator_epochdir
     from .file.navigator.rhd_series import ndi_file_navigator_rhd_series
@@ -63,14 +72,19 @@ def _build_registry() -> dict[str, type]:
     from .setup.daq.reader.mfdaq.stimulus.vhaudreybpod import (
         ndi_setup_daq_reader_mfdaq_stimulus_VHAudreyBPod,
     )
+    from .setup.daq.reader.mfdaq.stimulus.vhlabprojectorspike2 import (
+        ndi_setup_daq_reader_mfdaq_stimulus_vhlabprojectorspike2,
+    )
     from .setup.daq.reader.mfdaq.stimulus.vhlabvisspike2 import (
         ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2,
     )
     from .setup.daq.reader.mfdaq.stimulus.vhlabvisspike2nosmr import (
         ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2nosmr,
     )
+    from .setup.epoch import ndi_setup_epoch_epochprobemap_daqsystem_vhlab
     from .setup.file.navigator.vhlab_np_imecdir import ndi_setup_file_navigator_vhlab_np_imecdir
     from .setup.file.navigator.vhprairie2p import ndi_setup_file_navigator_vhPrairie2p
+    from .util.classname import ndi_matlab_classname
 
     registry: dict[str, type] = {}
 
@@ -106,12 +120,32 @@ def _build_registry() -> dict[str, type]:
         ndi_daq_reader_image_ndr,
         ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2,
         ndi_setup_daq_reader_mfdaq_stimulus_vhlabvisspike2nosmr,
+        ndi_setup_daq_reader_mfdaq_stimulus_vhlabprojectorspike2,
         ndi_setup_daq_reader_mfdaq_stimulus_nielsenvisintan,
         ndi_setup_daq_reader_mfdaq_stimulus_nielsenvisneuropixelsglx,
         ndi_setup_daq_reader_mfdaq_stimulus_rayolab_intanseries,
         ndi_setup_daq_reader_mfdaq_stimulus_VHAudreyBPod,
     ):
         registry[cls.NDI_DAQREADER_CLASS] = cls
+
+    # DAQ metadata readers (keyed by the name newdocument() writes)
+    for cls in (
+        ndi_daq_metadatareader,
+        ndi_daq_metadatareader_NewStimStims,
+        ndi_daq_metadatareader_NielsenLabStims,
+        ndi_daq_metadatareader_RayoLabStims,
+        ndi_daq_metadatareader_VHAudreyBPod,
+    ):
+        registry[ndi_matlab_classname(cls.__name__)] = cls
+
+    # Epoch probe maps (named by a file navigator's epochprobemap_class).
+    # "ndi.epoch.ndi_epoch_epochprobemap" is the navigator's Python default.
+    registry["ndi.epoch.epochprobemap"] = ndi_epoch_epochprobemap
+    registry["ndi.epoch.ndi_epoch_epochprobemap"] = ndi_epoch_epochprobemap
+    registry["ndi.epoch.epochprobemap_daqsystem"] = ndi_epoch_epochprobemap__daqsystem
+    registry[ndi_setup_epoch_epochprobemap_daqsystem_vhlab.NDI_EPOCHPROBEMAP_CLASS] = (
+        ndi_setup_epoch_epochprobemap_daqsystem_vhlab
+    )
 
     # DAQ systems
     registry[ndi_daq_system.NDI_DAQSYSTEM_CLASS] = ndi_daq_system

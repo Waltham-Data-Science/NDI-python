@@ -324,16 +324,105 @@ def getFile(
     all arrive by fetch_cloud_file -> getFile. Reporting anywhere else
     would cover some of the wait and not the rest.
 
-    MATLAB equivalent: +cloud/+api/+files/getFile.m
-    """
-    import logging
+    A download that fails because of the connection (reset, timeout,
+    truncated transfer) is attempted up to 3 times, with a pause of 2 s and
+    then 4 s, before ``False`` is returned; ``error_out`` then has a
+    ``status`` of 0, since no HTTP status describes the failure. HTTP errors
+    such as 403 or 404 are returned at once: callers act on them, for
+    example to discard an expired signed URL. A retry starts the file again,
+    so ``progress`` goes back to a small ``done``. When the download fails,
+    a partial file is removed unless ``target_path`` was there before.
 
-    logger = logging.getLogger(__name__)
+    ``timeout`` is the longest silence allowed, in seconds, not a limit on
+    the whole transfer. Opening the connection is given 30 s at most.
+
+    MATLAB equivalent: +cloud/+api/+files/getFile.m,
+    +cloud/+api/+implementation/+files/GetFile.m
+    """
+    import requests
 
     assert_safe_transfer_url(url, what="download URL")
     target_path = Path(target_path)
     target_path.parent.mkdir(parents=True, exist_ok=True)
+    file_existed_before = target_path.is_file()
 
+    success = False
+    failure: dict[str, Any] = {}
+    try:
+        for attempt in range(1, _DOWNLOAD_MAX_ATTEMPTS + 1):
+            try:
+                success, failure = _download_once(url, target_path, timeout, progress)
+                break  # success, or an HTTP error that a retry will not fix
+            except requests.RequestException as exc:
+                failure = {"status": 0, "body": str(exc)[:200]}
+                if not _is_retryable_download_error(exc):
+                    break
+            if attempt < _DOWNLOAD_MAX_ATTEMPTS:
+                time.sleep(_DOWNLOAD_RETRY_PAUSE * 2 ** (attempt - 1))
+    finally:
+        # A transfer that dies part way leaves a truncated file behind, which
+        # callers that skip existing files would take for a finished download.
+        # A file that was there before is left alone: the download may have
+        # failed without touching it.
+        if not success and not file_existed_before:
+            target_path.unlink(missing_ok=True)
+
+    if success:
+        return True
+
+    _module_logger.warning(
+        "File download failed (%s) from %s: %s",
+        f"HTTP {failure['status']}" if failure["status"] else "connection",
+        url[:80],
+        failure["body"],
+    )
+    if error_out is not None:
+        error_out.update(failure)
+    return False
+
+
+#: Attempts getFile makes when the connection fails, including the first.
+#: MATLAB: GetFile.maxAttempts.
+_DOWNLOAD_MAX_ATTEMPTS = 3
+
+#: Seconds before getFile's first retry; doubles each time.
+#: MATLAB: GetFile.retryPause.
+_DOWNLOAD_RETRY_PAUSE = 2.0
+
+#: Longest getFile waits for a connection to open, in seconds.
+#: MATLAB: curl --connect-timeout 30.
+_DOWNLOAD_CONNECT_TIMEOUT = 30
+
+
+def _is_retryable_download_error(exc: Exception) -> bool:
+    """True if a ``requests`` exception is a connection failure.
+
+    MATLAB equivalent: GetFile.isRetryableCurlStatus, which lists the curl
+    exit statuses for a failed name lookup, connection, TLS handshake, send or
+    receive, a timeout, and a transfer that ended early. A certificate that
+    does not verify is not in that list (curl exit 60), so it is not here.
+    """
+    import requests
+
+    if isinstance(exc, requests.exceptions.SSLError):
+        return "CERTIFICATE_VERIFY_FAILED" not in str(exc)
+    return isinstance(
+        exc,
+        (
+            requests.exceptions.ConnectionError,
+            requests.exceptions.Timeout,
+            requests.exceptions.ChunkedEncodingError,
+        ),
+    )
+
+
+def _download_once(
+    url: str, target_path: Path, timeout: int, progress
+) -> tuple[bool, dict[str, Any]]:
+    """One attempt of :func:`getFile`: ``(success, failure details)``.
+
+    Raises the ``requests`` exception if the connection fails.
+    """
     # 256 KiB chunk_size (was 8 KiB). Python iterates once per chunk, and
     # every iteration is a socket read + a progress() callback + GIL
     # contention. 8 KiB meant ~500 iterations per 4 MB tile which caps
@@ -341,7 +430,9 @@ def getFile(
     # 256 KiB drops that to ~16 iterations and lets the TCP buffer stay
     # full. A larger buffer costs a little peak memory (256 KiB per
     # concurrent download) and gives up nothing.
-    resp = _download_session().get(url, timeout=timeout, stream=True)
+    resp = _download_session().get(
+        url, timeout=(min(_DOWNLOAD_CONNECT_TIMEOUT, timeout), timeout), stream=True
+    )
     if resp.status_code == 200:
         total = None
         if progress is not None:
@@ -362,24 +453,15 @@ def getFile(
                         progress(done, total)
                     except Exception:  # noqa: BLE001
                         progress = None
-        return True
+        return True, {}
 
-    # Log the failure with S3 error details when available
+    # Keep the S3 error details when available
     body = ""
     try:
-        body = resp.text[:500]
+        body = resp.text[:200]
     except Exception:
         pass
-    logger.warning(
-        "File download failed (HTTP %d) from %s: %s",
-        resp.status_code,
-        url[:80],
-        body[:200],
-    )
-    if error_out is not None:
-        error_out["status"] = int(resp.status_code)
-        error_out["body"] = body[:200]
-    return False
+    return False, {"status": int(resp.status_code), "body": body}
 
 
 # ---------------------------------------------------------------------------

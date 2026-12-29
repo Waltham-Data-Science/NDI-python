@@ -1352,7 +1352,7 @@ not_applicable:
   # =========================================================================
   - name: setup
     matlab_path: "+ndi/+setup/"
-    matlab_last_sync_hash: "73848023"
+    matlab_last_sync_hash: "daf25afd3"
     python_path: "ndi/setup/"
     status: ported
     decision_log: >
@@ -1459,6 +1459,65 @@ not_applicable:
       document types, the reader class above, ndi.probe.image, the
       segmented image reader and the ndi.fun helpers. This matches the
       standing decision above for the rest of +conv/+vhlab.
+
+      Re-examined 2026-12-28 against NDI-matlab daf25afd3 (its last commit
+      here is db486670e, VH-Lab/NDI-matlab#1440: a second, projector stimulus
+      computer, and the import of the data of Wang et al. 2026). PORTED: the
+      vhprojector_spike2 DAQ system -- its JSON, copied as is, the reader
+      vhlabprojectorspike2 (entry in ndi/setup/daq/reader/mfdaq/stimulus/) and
+      the stims_alt.mat form of epochprobemap_daqsystem_vhlab (entry below). A
+      vhlab session now has thirteen DAQ systems, as in MATLAB.
+      +daq/+system/export_vhlab_daq_systems.m, which writes the JSON files, has
+      no Python counterpart: Python ships the files it wrote. NOT PORTED, by
+      the standing decision above for +conv/+vhlab: the Wang 2026 import
+      (importWang2026Study, importWang2026Experiment, wang2026ExperimentTable,
+      wang2026ResponseWindows, wang2026Responses, wang2026ShenLightTimes,
+      wang2026SpikeRates, wang2026StimulusValues) and the changes to
+      importMeasuredDataCells, matchCellIntervalsToEpochs and
+      twophoton.makeStimulusPresentationDocs. They convert one study's raw
+      experiment directories, and reproduce that study's own spike-counting
+      windows; Wang2026ImportTest.m and the new case in StacyImportTest.m test
+      only them.
+
+  # =========================================================================
+  # ndi.setup.epoch.epochprobemap_daqsystem_vhlab
+  # =========================================================================
+  - name: epochprobemap_daqsystem_vhlab
+    type: class
+    matlab_path: "+ndi/+setup/+epoch/epochprobemap_daqsystem_vhlab.m"
+    matlab_last_sync_hash: "f46f9a79e"
+    python_path: "ndi/setup/epoch/epochprobemap_daqsystem_vhlab.py"
+    python_class: "ndi_setup_epoch_epochprobemap_daqsystem_vhlab"
+    inherits: "ndi.epoch.epochprobemap_daqsystem"
+    decision_log: >
+      Entry added 2026-12-28, examined against NDI-matlab f46f9a79e; the class
+      was ported earlier without one. MATLAB's constructor takes a file name;
+      in Python that is the class method from_file, which file navigators call
+      for this epochprobemap_class. All of MATLAB's epoch files are read:
+      reference.txt, stimtimes.txt, stims_alt.mat, vhtaste_sync.txt,
+      *_stimulus_triggers_log.tsv and *_channelgrouping.txt.
+      SUSPECTED MATLAB BUG, copied: for *_channelgrouping.txt MATLAB finds the
+      row of reference.txt with intersect(tf_name,tf_ref), which intersects
+      the values 0 and 1, not the matching positions. The type is therefore
+      always that of the first row, and a reference.txt with several
+      different names and references is an error. See _reference_type.
+      The serialized form (one argument with a newline) is read by the
+      navigator. channel_list accepts numbers, first:last ranges, commas and
+      brackets, not every MATLAB expression.
+      Tests: tests/test_vhprairieview.py, tests/test_stored_daq_system_classes.py.
+
+    methods:
+      - name: from_file
+        kind: static
+        input_arguments:
+          - name: filename
+            type_matlab: "char"
+            type_python: "str"
+        output_arguments:
+          - name: obj
+            type_matlab: "ndi.setup.epoch.epochprobemap_daqsystem_vhlab array"
+            type_python: "list[ndi_setup_epoch_epochprobemap_daqsystem_vhlab]"
+        decision_log: "MATLAB's one-argument constructor form."
 
   # =========================================================================
   # ndi.setup.file.navigator.vhlab_np_imecdir

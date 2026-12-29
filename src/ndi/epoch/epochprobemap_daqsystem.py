@@ -19,7 +19,7 @@ from ..daq.daqsystemstring import ndi_daq_daqsystemstring
 from .epochprobemap import ndi_epoch_epochprobemap
 
 
-@dataclass
+@dataclass(eq=False)  # compared and hashed by the base class's fields
 class ndi_epoch_epochprobemap__daqsystem(ndi_epoch_epochprobemap):
     """
     ndi_epoch_epoch probe map with DAQ system device string support.

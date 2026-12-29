@@ -65,7 +65,9 @@ classes:
           - name: parameters
             type_python: "list[dict[str, Any]]"
         decision_log: >
-          Exact match. Reads tab-separated file matching the pattern.
+          Exact match. Reads tab-separated file matching the pattern, a MATLAB
+          regular expression (\< and \> are translated; until 2026-12-28 a
+          pattern with them matched no file).
           Raises ValueError if no match or multiple matches.
 
       - name: readmetadatafromfile
@@ -154,10 +156,34 @@ classes:
   - name: NewStimStims
     type: class
     matlab_path: "+ndi/+daq/+metadatareader/NewStimStims.m"
-    matlab_last_sync_hash: "fe64a9f5"
+    matlab_last_sync_hash: "441c8023c"
     python_path: "ndi/daq/metadatareader/newstim_stims.py"
     python_class: "ndi_daq_metadatareader_NewStimStims"
     inherits: "ndi.daq.metadatareader"
+    decision_log: >
+      2026-12-28, synchronized with NDI-matlab 441c8023c (f46f9a79e, 9e2f70ed0,
+      441c8023c). Ported: records other than stims.mat (stims_alt.mat, from the
+      projector stimulus computer), stimulus objects inside parameters (a
+      plaid's ps_add), and the parameters in an image file's name.
+      UNTIL NOW THE PORT READ NO PARAMETERS: it looked for a structure in
+      saveScript, which is an object, and returned one empty dict for any
+      file. It also had no readmetadatafromfile, so a reader with a file
+      pattern -- every one a DAQ system makes -- parsed the .mat file as
+      tab-separated text.
+      ONE DIFFERENCE: MATLAB calls NewStim's numStims, get and getparameters
+      on the objects. vhlab-NewStim-python has no functions yet, so the
+      objects' saved fields are read instead, which is MATLAB's own fallback
+      for stale objects. For most stimulus classes getparameters returns that
+      same field. It differs for a stimulus with no structure of more than 3
+      parameters (blank, blinkingstim, the base stimulus), which raises
+      ValueError here, and for a multistim, which lacks MATLAB's added
+      stimparameters. The StaleStimulus warning is not given, since every
+      object is read this way.
+      Values are plain Python numbers, strings, lists and dicts, as ingestion
+      writes them to JSON. Tests: tests/test_newstim_stims.py.
+      A DAQ system loaded from a session now uses this class; until
+      2026-12-28 it built the base class whatever ndi_daqmetadatareader_class
+      said (see ndi.daq.system).
 
     properties:
       - name: STIM_FILE_PATTERN
@@ -195,8 +221,26 @@ classes:
           - name: parameters
             type_python: "list[dict[str, Any]]"
         decision_log: >
-          Exact match. Reads from stims.mat via scipy.io.loadmat.
-          Falls back to TSV reading from base class.
+          With a file pattern (tsv_pattern), the matching file is read with
+          readmetadatafromfile, as in MATLAB, and an error in it is raised.
+          Python-only: with no pattern, or no file that matches it, stims.mat
+          is read if it is among the files, and the result is empty if not
+          (MATLAB returns empty, and an error, respectively).
+
+      - name: readmetadatafromfile
+        input_arguments:
+          - name: filepath
+            type_matlab: "char"
+            type_python: "str"
+            decision_log: "Named file in MATLAB; filepath as in the Python base class."
+        output_arguments:
+          - name: parameters
+            type_matlab: "cell array of struct"
+            type_python: "list[dict[str, Any]]"
+        decision_log: >
+          Exact match. MATLAB reads stims.mat through getstimscript and any
+          other file directly; both are read the same way here, because
+          vhlib's getstimscript squeezes the objects and so loses their class.
 
     protected_methods:
       - name: _find_stim_file
@@ -215,9 +259,43 @@ classes:
         output_arguments:
           - name: parameters
             type_python: "list[dict[str, Any]]"
-        decision_log: "Python-specific. Reads saveScript from .mat file."
+        decision_log: >
+          Python-specific. readmetadatafromfile, but empty for a missing file.
 
     static_methods:
+      - name: stimParameters
+        input_arguments:
+          - name: stim
+            type_matlab: "NewStim stimulus object"
+            type_python: "Any"
+        output_arguments:
+          - name: p
+            type_matlab: "struct"
+            type_python: "dict[str, Any]"
+        decision_log: "Reads the saved object; see the class's decision_log."
+
+      - name: nestedStimulusParameters
+        input_arguments:
+          - name: p
+            type_matlab: "struct"
+            type_python: "Any"
+        output_arguments:
+          - name: p
+            type_matlab: "struct"
+            type_python: "Any"
+        decision_log: "Exact match. Returns a new dict."
+
+      - name: imageNameParameters
+        input_arguments:
+          - name: imageFile
+            type_matlab: "char"
+            type_python: "str"
+        output_arguments:
+          - name: q
+            type_matlab: "struct"
+            type_python: "dict[str, Any]"
+        decision_log: "Exact match."
+
       - name: _extract_script_parameters
         input_arguments:
           - name: script_data
@@ -238,6 +316,15 @@ classes:
     python_path: "ndi/daq/metadatareader/nielsenlab_stims.py"
     python_class: "ndi_daq_metadatareader_NielsenLabStims"
     inherits: "ndi.daq.metadatareader"
+    decision_log: >
+      2026-12-28: readmetadatafromfile added. Without it a reader with a file
+      pattern -- every one a DAQ system makes -- parsed the .analyzer file as
+      text, and reading analyzer.mat lost the condition-specific parameters.
+      The first output of +setup/+stimulus/+kjnielsenlab/
+      extractStimulusParameters.m is computed here. ONE DIFFERENCE: MATLAB
+      also raises an error for unusable or duplicate trial numbers, which
+      only its second output (the display order) uses; that is not checked.
+      Tests: tests/test_stored_daq_system_classes.py.
 
     properties:
       - name: ANALYZER_FILE_PATTERN
@@ -275,8 +362,23 @@ classes:
           - name: parameters
             type_python: "list[dict[str, Any]]"
         decision_log: >
-          Exact match. Reads from analyzer.mat via scipy.io.loadmat.
-          Falls back to TSV reading from base class.
+          With a file pattern (tsv_pattern), the matching file is read with
+          readmetadatafromfile, as in MATLAB, and an error in it is raised.
+          Python-only: with no pattern, or no file that matches it,
+          analyzer.mat is read if it is among the files, and the result is
+          empty if not.
+
+      - name: readmetadatafromfile
+        input_arguments:
+          - name: filepath
+            type_matlab: "char"
+            type_python: "str"
+            decision_log: "Named file in MATLAB; filepath as in the Python base class."
+        output_arguments:
+          - name: parameters
+            type_matlab: "cell array of struct"
+            type_python: "list[dict[str, Any]]"
+        decision_log: "Exact match. Errors name the file."
 
     static_methods:
       - name: extract_stimulus_parameters
@@ -288,8 +390,9 @@ classes:
           - name: parameters
             type_python: "list[dict[str, Any]]"
         decision_log: >
-          Exact match. Extracts parameters from Analyzer struct
-          (M, P.param, loops.conds fields).
+          Extracts parameters from Analyzer struct (M, P.param, loops.conds
+          fields). Returns an empty list for an unusable struct, where
+          MATLAB raises an error; readmetadatafromfile raises it.
 
       - name: extract_display_order
         input_arguments:
