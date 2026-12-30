@@ -682,8 +682,66 @@ classes:
           - name: ginfo
             type_python: "ndi_time_graphinfo"
         decision_log: >
-          Exact match. Builds graph lazily and returns cached
-          ndi_time_graphinfo with nodes, cost matrix, mappings.
+          Builds graph lazily and returns cached ndi_time_graphinfo with
+          nodes, cost matrix, mappings. CORRECTED 2026-12-30: this said "Exact
+          match", but the nodes came from ndi.daq.system.epochnodes(), whose
+          clocks are text and not one per node, so no graph of two real DAQ
+          systems could be built or used. Rules now get the clock and the DAQ
+          system of their first node, and stored mappings are used (see
+          get_ingested). DIFFERENCE: when no rule connects two epochs, MATLAB
+          also removes the connection between their equal global clocks, which
+          addunderlyingepochs then restores in part; here it stays.
+
+      - name: get_ingested
+        input_arguments: []
+        output_arguments:
+          - name: d
+            type_matlab: "cell array of ndi.document"
+            type_python: "list[ndi_document]"
+        decision_log: "Ported 2026-12-30. Exact match."
+
+      - name: checkingestedrules
+        kind: static
+        input_arguments:
+          - name: ingested_syncrule_docs
+            type_matlab: "cell array of ndi.document"
+            type_python: "list[ndi_document]"
+          - name: ndi_syncrule_obj_id
+            type_matlab: "char"
+            type_python: "str"
+          - name: gnode_i
+            type_matlab: "struct"
+            type_python: "dict[str, Any]"
+          - name: gnode_j
+            type_matlab: "struct"
+            type_python: "dict[str, Any]"
+        output_arguments:
+          - name: c
+            type_python: "float"
+          - name: m
+            type_python: "ndi_time_timemapping | None"
+        decision_log: >
+          Ported 2026-12-30. Returns (inf, None) where MATLAB returns an Inf
+          for each document and []. As in MATLAB, rules are not applied to a
+          DAQ system that has any stored mapping.
+
+      - name: addunderlyingepochs
+        input_arguments:
+          - name: ndi_epochset_obj
+            type_matlab: "ndi.epoch.epochset"
+            type_python: "ndi_epoch_epochset"
+          - name: ginfo
+            type_matlab: "struct"
+            type_python: "ndi_time_graphinfo | None"
+            default: "None"
+        output_arguments:
+          - name: ginfo
+            type_python: "ndi_time_graphinfo"
+        decision_log: >
+          INTERFACE UPDATE (2026-12-30): ported. Until then no time could be
+          converted between two probes or elements in Python. Same nodes,
+          costs and mappings, the cost of 77 between equal global clocks
+          included. As in MATLAB the result becomes the cached graph.
 
       - name: time_convert
         input_arguments:
@@ -707,8 +765,18 @@ classes:
           - name: msg
             type_python: "str"
         decision_log: >
-          Exact match. Returns 3-tuple (t_out, timeref_out, msg).
-          Uses NetworkX shortest path for graph traversal.
+          Returns 3-tuple (t_out, timeref_out, msg). Uses NetworkX shortest
+          path for graph traversal. CORRECTED 2026-12-30: this said "Exact
+          match" while objects other than DAQ systems were never found. Steps
+          1 to 3 now follow MATLAB: nodes are matched by class and session
+          too, objects that are not in the graph are added with
+          addunderlyingepochs, the epoch that was running is chosen between
+          global clocks, and epochs that are equally near give a message
+          unless t_in is 0 or infinite. Where MATLAB raises an error for an
+          epoch that is not found, the message says so. KEPT FROM MATLAB:
+          between two objects the time of timeref_in is SUBTRACTED from t_in,
+          although for one object, and when looking for the epoch, it is
+          added. Only a timeref_in with a time other than 0 is affected.
 
       - name: eq
         input_arguments:

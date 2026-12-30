@@ -57,14 +57,17 @@ class ndi_daq_system_mfdaq(ndi_daq_system):
         """
         Return clock types for an epoch.
 
-        MFDAQ systems return DEV_LOCAL_TIME by default.
+        Delegates to the DAQ reader if available, as t0_t1 does: a reader
+        whose files have a global clock too returns more than DEV_LOCAL_TIME.
 
         Args:
             epoch_number: ndi_epoch_epoch number (1-indexed)
 
         Returns:
-            List containing DEV_LOCAL_TIME
+            List of clock types
         """
+        if self._daqreader is not None and self._filenavigator is not None:
+            return self._daqreader.epochclock(self._getepochfiles(epoch_number))
         return [DEV_LOCAL_TIME]
 
     def t0_t1(self, epoch_number: int) -> list[tuple[float, float]]:

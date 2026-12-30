@@ -54,6 +54,15 @@ def _parse_t0_t1(raw: Any) -> list[tuple[float, float]]:
     return []
 
 
+def _element_of_its_class(session: Any, document: Any) -> ndi_element:
+    """The element object of a document, of the class that the document names."""
+    if hasattr(session, "_document_to_object"):
+        obj = session._document_to_object(document)
+        if isinstance(obj, ndi_element):
+            return obj
+    return ndi_element(session=session, document=document)
+
+
 def _parse_direct(value: Any) -> bool:
     """The document's ``element.direct`` flag, as a bool.
 
@@ -217,7 +226,9 @@ class ndi_element(ndi_ido, ndi_epoch_epochset, ndi_documentservice):
             q = ndi_query("base.id") == underlying_id
             docs = session.database_search(q)
             if len(docs) == 1:
-                self._underlying_element = ndi_element(session=session, document=docs[0])
+                # as its own class: a probe finds its epochs in the DAQ
+                # systems, which a plain ndi_element does not
+                self._underlying_element = _element_of_its_class(session, docs[0])
 
     @property
     def session(self) -> Any:
@@ -396,9 +407,13 @@ class ndi_element(ndi_ido, ndi_epoch_epochset, ndi_documentservice):
             props = doc.document_properties
             element_epoch = props.get("element_epoch", {}) or {}
 
-            # Parse epoch_clock (a string, or a list of them)
+            # Parse epoch_clock (a string, or a list of them). An epoch with
+            # more than one clock has their names in one string, with commas
+            # between them, and one column of t0_t1 for each.
             clock_raw = element_epoch.get("epoch_clock", [])
-            if isinstance(clock_raw, (str, ndi_time_clocktype)):
+            if isinstance(clock_raw, str):
+                clock_raw = [c.strip() for c in clock_raw.split(",")]
+            elif isinstance(clock_raw, ndi_time_clocktype):
                 clock_raw = [clock_raw]
             epoch_clock = []
             for c in clock_raw:
@@ -421,6 +436,39 @@ class ndi_element(ndi_ido, ndi_epoch_epochset, ndi_documentservice):
                 }
             )
 
+        return self._link_to_underlying_epochs(et)
+
+    def _link_to_underlying_epochs(self, et: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Give each registered epoch the epoch of the underlying element it is from.
+
+        As in MATLAB's ``ndi.element/buildepochtable``: only the registered
+        epochs that the underlying element has as well are returned, unless
+        there are none, which is legal; then all are returned and the n-th
+        belongs to the n-th epoch of the underlying element. (MATLAB raises
+        an error if the underlying element has fewer; here the others are not
+        linked.)
+        """
+        if self._underlying_element is None:
+            return et
+        underlying_et, _ = self._underlying_element.epochtable()
+        by_id = {entry.get("epoch_id", ""): entry for entry in underlying_et}
+        shared = [entry for entry in et if entry["epoch_id"] in by_id]
+        if shared:
+            pairs = [(entry, by_id[entry["epoch_id"]]) for entry in shared]
+        else:
+            pairs = list(zip(et, underlying_et))
+        for entry, source in pairs:
+            entry["underlying_epochs"] = {
+                "underlying": self._underlying_element,
+                "epoch_id": source.get("epoch_id", ""),
+                "epoch_session_id": source.get("epoch_session_id", ""),
+                "epochprobemap": source.get("epochprobemap", []),
+                "epoch_clock": source.get("epoch_clock", []),
+                "t0_t1": source.get("t0_t1", []),
+            }
+        et = shared or et
+        for i, entry in enumerate(et):
+            entry["epoch_number"] = i + 1
         return et
 
     def epochsetname(self) -> str:

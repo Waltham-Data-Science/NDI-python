@@ -19,6 +19,14 @@ try:
 except ImportError:
     HAS_NETWORKX = False
 
+from ..epoch.epochset import (
+    epochgraph_of,
+    epochnodes_of,
+    ndi_epoch_epochset,
+    objectclass_of,
+    objectname_of,
+)
+from ..epoch.functions import findepochnode
 from ..ido import ndi_ido
 from ..util.classname import ndi_matlab_classname
 from .clocktype import ndi_time_clocktype
@@ -107,6 +115,17 @@ class ndi_time_graphinfo:
     diG: Any = None  # NetworkX DiGraph
     syncrule_ids: list[str] = field(default_factory=list)
     syncrule_G: np.ndarray | None = None  # Sync rule index matrix
+
+
+def _node_dict(node: ndi_time_epochnode) -> dict[str, Any]:
+    """The fields of an epoch node as they are; to_dict() turns the clock into text."""
+    return dict(vars(node))
+
+
+def _session_id(session: Any) -> str:
+    """The id of a session, or '' without one."""
+    ident = getattr(session, "id", "")
+    return ident() if callable(ident) else ident
 
 
 class ndi_time_syncgraph(ndi_ido):
@@ -251,41 +270,38 @@ class ndi_time_syncgraph(ndi_ido):
                 daqsystems = [daqsystems] if daqsystems else []
 
         # Add each DAQ system's epochs to the graph
+        saved = self.get_ingested() if len(daqsystems) > 1 else []
         for daq in daqsystems:
-            ginfo = self._add_epoch(daq, ginfo)
+            ginfo = self._add_epoch(daq, ginfo, daqsystems, saved)
 
         return ginfo
 
-    def _add_epoch(self, daqsystem: Any, ginfo: ndi_time_graphinfo) -> ndi_time_graphinfo:
+    def _add_epoch(
+        self,
+        daqsystem: Any,
+        ginfo: ndi_time_graphinfo,
+        daqsystems: list[Any] | tuple[Any, ...] = (),
+        saved: list[ndi_document] | tuple[ndi_document, ...] = (),
+    ) -> ndi_time_graphinfo:
         """
         Add a DAQ system's epochs to the graph.
 
         Args:
             daqsystem: The DAQ system to add
             ginfo: Current graph info
+            daqsystems: The DAQ systems of the session, which the rules read
+            saved: The stored mappings between epochs (see get_ingested)
 
         Returns:
             Updated ndi_time_graphinfo
         """
-        # Get epoch nodes from the DAQ system
-        if hasattr(daqsystem, "epochnodes"):
-            newnodes_data = daqsystem.epochnodes()
-            newnodes = [
-                ndi_time_epochnode.from_dict(n) if isinstance(n, dict) else n for n in newnodes_data
-            ]
-        else:
-            newnodes = []
-
-        if not newnodes:
+        # Not daqsystem.epochnodes(), whose values are text, for comparison
+        # with MATLAB, with one node per epoch instead of one per clock.
+        node_dicts = epochnodes_of(daqsystem)
+        if not node_dicts:
             return ginfo
-
-        # Get the DAQ system's internal graph
-        if hasattr(daqsystem, "epochgraph"):
-            newcost, newmapping = daqsystem.epochgraph()
-        else:
-            n = len(newnodes)
-            newcost = np.full((n, n), np.inf)
-            newmapping = [[None] * n for _ in range(n)]
+        newnodes = [ndi_time_epochnode.from_dict(n) for n in node_dicts]
+        newcost, newmapping = epochgraph_of(node_dicts)
 
         oldn = len(ginfo.nodes)
         newn = len(newnodes)
@@ -344,27 +360,52 @@ class ndi_time_syncgraph(ndi_ido):
                     ginfo.mapping[j][i] = map_ji
 
         # Apply sync rules
+        by_name = {objectname_of(d): d for d in daqsystems}
+        name = objectname_of(daqsystem)
+        by_name.setdefault(name, daqsystem)
+        saved = [
+            d
+            for d in saved
+            if name
+            in (
+                d.document_properties["syncrule_mapping"]["epochnode_a"]["objectname"],
+                d.document_properties["syncrule_mapping"]["epochnode_b"]["objectname"],
+            )
+        ]
         for i in range(oldn):
             for j in range(oldn, oldn + newn):
-                self._apply_rules_to_edge(ginfo, i, j)
-                self._apply_rules_to_edge(ginfo, j, i)
+                self._apply_rules_to_edge(ginfo, i, j, by_name, saved)
+                self._apply_rules_to_edge(ginfo, j, i, by_name, saved)
 
         # Build NetworkX graph
         ginfo.diG = self._build_digraph(ginfo.G)
 
         return ginfo
 
-    def _apply_rules_to_edge(self, ginfo: ndi_time_graphinfo, i: int, j: int) -> None:
+    def _apply_rules_to_edge(
+        self,
+        ginfo: ndi_time_graphinfo,
+        i: int,
+        j: int,
+        daqsystems: dict[str, Any],
+        saved: list[ndi_document],
+    ) -> None:
         """Apply sync rules to find the best edge between nodes i and j."""
         best_cost = np.inf
         best_mapping = None
         best_rule_idx = 0
 
-        node_i = ginfo.nodes[i].to_dict()
-        node_j = ginfo.nodes[j].to_dict()
+        # not to_dict(), which turns the clock into text: the rules need the clock
+        node_i = _node_dict(ginfo.nodes[i])
+        node_j = _node_dict(ginfo.nodes[j])
 
         for k, rule in enumerate(self._rules):
-            cost, mapping = rule.apply(node_i, node_j)
+            if saved:
+                # As in MATLAB: a DAQ system with stored mappings has been
+                # ingested, and its files may be gone, so rules are not applied.
+                cost, mapping = self.checkingestedrules(saved, rule.id, node_i, node_j)
+            else:
+                cost, mapping = rule.apply(node_i, node_j, daqsystems.get(node_i["objectname"]))
             if cost is not None and cost < best_cost:
                 best_cost = cost
                 best_mapping = mapping
@@ -374,6 +415,143 @@ class ndi_time_syncgraph(ndi_ido):
             ginfo.G[i, j] = best_cost
             ginfo.mapping[i][j] = best_mapping
             ginfo.syncrule_G[i, j] = best_rule_idx
+
+    def get_ingested(self) -> list[ndi_document]:
+        """The stored mappings between epochs that belong to this graph.
+
+        MATLAB equivalent: ``ndi.time.syncgraph.get_ingested``.
+
+        Returns:
+            The 'syncrule_mapping' documents that depend on this syncgraph.
+        """
+        from ..query import ndi_query
+
+        if self._session is None or not hasattr(self._session, "database_search"):
+            return []
+        q = ndi_query("").isa("syncrule_mapping") & ndi_query("").depends_on(
+            "syncgraph_id", self.id
+        )
+        return self._session.database_search(q)
+
+    @staticmethod
+    def checkingestedrules(
+        ingested_syncrule_docs: list[ndi_document],
+        ndi_syncrule_obj_id: str,
+        gnode_i: dict[str, Any],
+        gnode_j: dict[str, Any],
+    ) -> tuple[float, ndi_time_timemapping | None]:
+        """Look for a mapping between two epoch nodes in stored mappings.
+
+        MATLAB equivalent: ``ndi.time.syncgraph.checkingestedrules``.
+
+        Args:
+            ingested_syncrule_docs: Documents as from :meth:`get_ingested`.
+            ndi_syncrule_obj_id: The id of the rule that made the mapping.
+            gnode_i: The epoch node to convert from.
+            gnode_j: The epoch node to convert to.
+
+        Returns:
+            Tuple of (cost, mapping), those with the lowest cost, or
+            (inf, None) if there is none.
+        """
+
+        def key(node: dict[str, Any]) -> tuple[str, ...]:
+            fields = ("epoch_id", "epoch_session_id", "epoch_clock", "objectname")
+            return tuple(str(node.get(f, "")) for f in fields)
+
+        best: tuple[float, ndi_time_timemapping | None] = (np.inf, None)
+        for doc in ingested_syncrule_docs:
+            if doc.dependency_value("syncrule_id") != ndi_syncrule_obj_id:
+                continue
+            stored = doc.document_properties["syncrule_mapping"]
+            if key(gnode_i) != key(stored["epochnode_a"]):
+                continue
+            if key(gnode_j) != key(stored["epochnode_b"]):
+                continue
+            if stored["cost"] < best[0]:
+                best = (float(stored["cost"]), ndi_time_timemapping(stored["mapping"]))
+        return best
+
+    def addunderlyingepochs(
+        self, ndi_epochset_obj: ndi_epoch_epochset, ginfo: ndi_time_graphinfo | None = None
+    ) -> ndi_time_graphinfo:
+        """Add the epochs of a probe or element, and those underneath, to the graph.
+
+        MATLAB equivalent: ``ndi.time.syncgraph.addunderlyingepochs``.
+
+        :meth:`graphinfo` has the epochs of the DAQ systems only.
+        :meth:`time_convert` calls this for an object that is not in the graph
+        yet. The epochs of the object are connected to those underneath them
+        (see ``ndi.epoch.epochset.underlyingepochnodes``), down to the DAQ
+        systems, and all ``utc`` epochs are connected to each other, as are
+        all ``exp_global_time`` epochs.
+
+        Args:
+            ndi_epochset_obj: The object to add.
+            ginfo: The graph to add it to; by default that of this object.
+
+        Returns:
+            The graph, which also becomes the stored graph of this object.
+        """
+        if not isinstance(ndi_epochset_obj, ndi_epoch_epochset):
+            raise TypeError("ndi_epochset_obj must be an ndi.epoch.epochset.")
+        if ginfo is None:
+            ginfo = self.graphinfo()
+        if ginfo.G is None:
+            ginfo.G = np.zeros((0, 0))
+            ginfo.mapping = []
+            ginfo.syncrule_G = np.zeros((0, 0), dtype=int)
+
+        nodes = [_node_dict(n) for n in ginfo.nodes]
+        for enode in epochnodes_of(ndi_epochset_obj):
+            if findepochnode(enode, nodes):
+                continue
+            unodes, ucost, umapping = ndi_epochset_obj.underlyingepochnodes(enode)
+
+            oldn = len(nodes)
+            where = []  # the index of each unode in the graph
+            for unode in unodes:
+                found = findepochnode(unode, nodes[:oldn])
+                if found:
+                    where.append(found[0])
+                else:
+                    where.append(len(nodes))
+                    nodes.append(unode)
+                    ginfo.nodes.append(ndi_time_epochnode.from_dict(unode))
+
+            pad = (0, len(nodes) - oldn)
+            ginfo.G = np.pad(ginfo.G, pad, constant_values=np.inf)
+            ginfo.syncrule_G = np.pad(ginfo.syncrule_G, pad)
+            for row in ginfo.mapping:
+                row.extend([None] * pad[1])
+            ginfo.mapping.extend([None] * len(nodes) for _ in range(pad[1]))
+            for a, i in enumerate(where):
+                for b, j in enumerate(where):
+                    if i >= oldn or j >= oldn:  # known connections do not change
+                        ginfo.G[i, j] = ucost[a, b]
+                        ginfo.mapping[i][j] = umapping[a][b]
+
+        # Connect all epochs with the same global clock. As in MATLAB, through
+        # the epochs of one object: that of the first match for utc, and that
+        # of the second for exp_global_time.
+        for c, clock in enumerate(
+            (ndi_time_clocktype.UTC, ndi_time_clocktype.EXP_GLOBAL_TIME),
+        ):
+            matches = [i for i, n in enumerate(nodes) if n["epoch_clock"] == clock]
+            if len(matches) < 2:
+                continue
+            hub = nodes[matches[c]]["objectname"]
+            for j in matches:
+                if nodes[j]["objectname"] != hub:
+                    continue
+                for k in matches:
+                    if j != k:
+                        ginfo.G[j, k] = ginfo.G[k, j] = 77
+                        ginfo.mapping[j][k] = ginfo.mapping[k][j] = ndi_time_timemapping([1, 0])
+
+        ginfo.diG = self._build_digraph(ginfo.G)
+        self._cached_ginfo = ginfo
+        return ginfo
 
     @staticmethod
     def _build_digraph(G: np.ndarray) -> Any:
@@ -425,51 +603,77 @@ class ndi_time_syncgraph(ndi_ido):
         ):
             return self._same_referent_convert(timeref_in, t_in, referent_out, clocktype_out)
 
-        # Get graph info
+        in_epochid, msg = self._input_epochid(timeref_in, t_in)
+        if in_epochid is None:
+            return None, None, msg
+
         ginfo = self.graphinfo()
 
-        if not ginfo.nodes:
-            return None, None, "Graph has no nodes"
+        # STEP 1: the source node
+        source = {
+            "objectname": objectname_of(timeref_in.referent),
+            "objectclass": objectclass_of(timeref_in.referent),
+            "epoch_id": in_epochid,
+            "epoch_session_id": _session_id(self._session),
+            "epoch_clock": timeref_in.clocktype,
+        }
+        found = self._findnodes(source, ginfo)
+        if not found and isinstance(timeref_in.referent, ndi_epoch_epochset):
+            ginfo = self.addunderlyingepochs(timeref_in.referent, ginfo)
+            found = self._findnodes(source, ginfo)
+        if not found:
+            return None, None, "Could not find any such source node."
+        if len(found) > 1:
+            return None, None, "expected start epochnode to be a single node, but it is not."
+        source_idx = found[0]
 
-        # Find source node
-        source_idx = self._find_epoch_node(
-            ginfo.nodes,
-            timeref_in.referent,
-            timeref_in.clocktype,
-            timeref_in.epoch,
-        )
+        # STEP 2: the destination has to match the referent and the clock
+        referent = {
+            "objectname": objectname_of(referent_out),
+            "objectclass": objectclass_of(referent_out),
+        }
+        destination = {**referent, "epoch_clock": clocktype_out}
+        both_global = clocktype_out.is_global() and timeref_in.clocktype.is_global()
 
-        if source_idx is None:
-            return None, None, "Could not find source node"
+        def candidates() -> list[int]:
+            dests = self._findnodes(destination, ginfo)
+            if both_global:  # the epochs that were running at that time
+                t = np.asarray(t_in) + (timeref_in.time or 0)
+                dests = [
+                    i
+                    for i in dests
+                    if np.all(ginfo.nodes[i].t0_t1[0] <= t) and np.all(t <= ginfo.nodes[i].t0_t1[1])
+                ]
+            return dests
 
-        # Find destination node(s)
-        dest_indices = self._find_destination_nodes(
-            ginfo.nodes,
-            referent_out,
-            clocktype_out,
-        )
-
+        dest_indices = candidates()
+        if (
+            not dest_indices
+            and not self._findnodes(referent, ginfo)
+            and isinstance(referent_out, ndi_epoch_epochset)
+        ):
+            ginfo = self.addunderlyingepochs(referent_out, ginfo)
+            dest_indices = candidates()
         if not dest_indices:
-            return None, None, "Could not find destination node"
+            return None, None, "Could not find any such destination node."
 
-        # Find shortest path
-        if ginfo.diG is None:
-            return None, None, "Graph not built"
-
-        best_path = None
-        best_dist = np.inf
-
-        for dest_idx in dest_indices:
-            try:
-                dist = nx.shortest_path_length(ginfo.diG, source_idx, dest_idx, weight="weight")
-                if dist < best_dist:
-                    best_dist = dist
-                    best_path = nx.shortest_path(ginfo.diG, source_idx, dest_idx, weight="weight")
-            except nx.NetworkXNoPath:
-                continue
-
-        if best_path is None:
-            return None, None, "No path found between nodes"
+        # STEP 3: the shortest path to any of them
+        dist = nx.single_source_dijkstra_path_length(ginfo.diG, source_idx, weight="weight")
+        reached = [i for i in dest_indices if i in dist]
+        if not reached:
+            return None, None, "Cannot get there from here, no path"
+        shortest = min(dist[i] for i in reached)
+        nearest = sorted(
+            (i for i in reached if dist[i] == shortest), key=lambda i: ginfo.nodes[i].epoch_id
+        )
+        if len(nearest) > 1:
+            if np.ndim(t_in) == 0 and (t_in == 0 or t_in == -np.inf):
+                nearest = nearest[:1]
+            elif np.ndim(t_in) == 0 and t_in == np.inf:
+                nearest = nearest[-1:]
+            else:
+                return None, None, "Too many paths, do not yet know which to choose."
+        best_path = nx.shortest_path(ginfo.diG, source_idx, nearest[0], weight="weight")
 
         # Apply mappings along path
         t_out = t_in - (timeref_in.time or 0)
@@ -612,65 +816,33 @@ class ndi_time_syncgraph(ndi_ido):
         )
         return t_out, timeref_out, ""
 
-    def _find_epoch_node(
-        self,
-        nodes: list[ndi_time_epochnode],
-        referent: Any,
-        clocktype: ndi_time_clocktype,
-        epoch_id: str | None,
-    ) -> int | None:
-        """Find the index of a matching epoch node."""
-        # Get referent name
-        if hasattr(referent, "epochsetname"):
-            ref_name = (
-                referent.epochsetname()
-                if callable(referent.epochsetname)
-                else referent.epochsetname
-            )
-        elif hasattr(referent, "name"):
-            ref_name = referent.name
-        else:
-            ref_name = str(referent)
+    def _input_epochid(
+        self, timeref_in: ndi_time_timereference, t_in: Any
+    ) -> tuple[str | None, str]:
+        """The id of the epoch of a time reference, or None and the reason."""
+        epoch = timeref_in.epoch
+        if isinstance(epoch, str) and epoch:
+            return epoch, ""
+        et = self._normalize_epochtable(timeref_in.referent)
+        if isinstance(epoch, (int, np.integer)):  # an epoch number, from 1
+            if 1 <= epoch <= len(et):
+                return et[int(epoch) - 1].get("epoch_id"), ""
+            return None, "ERROR:epochOutOfRange"
+        if not timeref_in.clocktype.is_global():
+            return None, "ERROR:noEpochForLocalClock"
+        t = np.asarray(t_in) + (timeref_in.time or 0)
+        for entry in et:
+            k = self._clock_index(entry, timeref_in.clocktype)
+            if k is not None:
+                lo, hi = entry["t0_t1"][k]
+                if np.all(lo <= t) and np.all(t <= hi):
+                    return entry.get("epoch_id"), ""
+        return None, "ERROR:noParentEpoch"
 
-        for i, node in enumerate(nodes):
-            if node.objectname != ref_name:
-                continue
-            if node.epoch_clock != clocktype:
-                continue
-            if epoch_id is not None and node.epoch_id != epoch_id:
-                continue
-            return i
-
-        return None
-
-    def _find_destination_nodes(
-        self,
-        nodes: list[ndi_time_epochnode],
-        referent: Any,
-        clocktype: ndi_time_clocktype,
-    ) -> list[int]:
-        """Find indices of all nodes matching the destination criteria."""
-        # Get referent name
-        if hasattr(referent, "epochsetname"):
-            ref_name = (
-                referent.epochsetname()
-                if callable(referent.epochsetname)
-                else referent.epochsetname
-            )
-        elif hasattr(referent, "name"):
-            ref_name = referent.name
-        else:
-            ref_name = str(referent)
-
-        indices = []
-        for i, node in enumerate(nodes):
-            if node.objectname != ref_name:
-                continue
-            if node.epoch_clock != clocktype:
-                continue
-            indices.append(i)
-
-        return indices
+    @staticmethod
+    def _findnodes(epochnode: dict[str, Any], ginfo: ndi_time_graphinfo) -> list[int]:
+        """The indexes of the nodes of a graph that match an epoch node."""
+        return findepochnode(epochnode, [_node_dict(n) for n in ginfo.nodes])
 
     def __eq__(self, other: object) -> bool:
         """Check equality of two sync graphs."""
