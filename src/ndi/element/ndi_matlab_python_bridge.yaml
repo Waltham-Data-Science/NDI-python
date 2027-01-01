@@ -289,6 +289,12 @@ classes:
           underlying element's, paired by position, exactly as MATLAB's direct
           branch pairs them with ib = 1:numel(underlying_et). Re-sorting would
           break that pairing.
+          UNDERLYING EPOCHS (2026-12-30): registered epochs now have their
+          underlying_epochs, and those that the underlying element does not
+          have are left out unless it has none of them, as in MATLAB. An
+          epoch_clock with several clocks ('dev_local_time,utc') is read.
+          The underlying element is loaded as its own class, as in MATLAB: a
+          probe loaded as a plain ndi_element has no epochs.
           This order is the contract ndi.fun.probe.export.binary concatenates
           in and ndi.fun.probe.import_.kilosort maps sample indices back
           through, so the two languages now agree on it.

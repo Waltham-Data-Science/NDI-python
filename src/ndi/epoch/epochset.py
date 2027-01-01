@@ -283,24 +283,111 @@ class ndi_epoch_epochset(ABC):
         ``ndi.file.navigator``) may override with a specialised builder;
         this abstract-class version is what ``buildepochgraph`` consumes.
         """
-        et, _ = self.epochtable()
-        nodes: list[dict[str, Any]] = []
-        objectname = self.epochsetname()
-        objectclass = type(self).__name__
+        return epochnodes_of(self)
 
-        for entry in et:
-            clocks = entry.get("epoch_clock", [])
-            t0t1_list = entry.get("t0_t1", [])
-            for i, clock in enumerate(clocks):
-                t0_t1 = t0t1_list[i] if i < len(t0t1_list) else (np.nan, np.nan)
-                node = {k: v for k, v in entry.items() if k != "epoch_number"}
-                node["epoch_clock"] = clock
-                node["t0_t1"] = t0_t1
-                node["objectname"] = objectname
-                node["objectclass"] = objectclass
-                nodes.append(node)
+    def underlyingepochnodes(
+        self, epochnode: dict[str, Any]
+    ) -> tuple[list[dict[str, Any]], np.ndarray, list[list[ndi_time_timemapping | None]]]:
+        """Find the epoch nodes underneath an epoch node, down to the roots.
 
-        return nodes
+        MATLAB equivalent: ``ndi.epoch.epochset.underlyingepochnodes``.
+
+        Follows the underlying epochs of ``epochnode``, a node of this object,
+        until it gets to an object whose ``issyncgraphroot`` is True (or to a
+        DAQ system, which always is a root). Only the underlying epochs with
+        the clock of ``epochnode`` are followed. An epoch in ``utc`` also gets
+        a node in ``dev_local_time``, which starts at 0.
+
+        Returns:
+            Tuple of (unodes, cost, mapping). ``unodes[0]`` is ``epochnode``
+            itself. ``cost[i, j]`` is the cost of converting from node i to
+            node j (inf if there is no direct conversion), and
+            ``mapping[i][j]`` the conversion.
+        """
+        trivial = ndi_time_timemapping([1.0, 0.0])
+        unodes = [epochnode]
+        cost = np.ones((1, 1))
+        mapping: list[list[ndi_time_timemapping | None]] = [[trivial]]
+
+        def append(node: dict[str, Any], to_it: ndi_time_timemapping, back: ndi_time_timemapping):
+            """Add a node that is connected to the first one."""
+            nonlocal cost
+            n = len(unodes)
+            unodes.append(node)
+            cost = np.pad(cost, (0, 1), constant_values=np.inf)
+            cost[0, n] = cost[n, 0] = cost[n, n] = 1.0
+            for row in mapping:
+                row.append(None)
+            mapping.append([None] * n + [trivial])
+            mapping[0][n], mapping[n][0] = to_it, back
+
+        clock = epochnode["epoch_clock"]
+        if clock == ndi_time_clocktype.UTC:
+            t0, t1 = epochnode["t0_t1"]
+            append(
+                {
+                    **epochnode,
+                    "epoch_clock": ndi_time_clocktype.DEV_LOCAL_TIME,
+                    "t0_t1": (0.0, t1 - t0),
+                },
+                ndi_time_timemapping([1.0, -t0]),
+                ndi_time_timemapping([1.0, t0]),
+            )
+
+        if self.issyncgraphroot():
+            return unodes, cost, mapping
+
+        underlying_epochs = epochnode.get("underlying_epochs") or []
+        if isinstance(underlying_epochs, dict):  # Python keeps one, not an array of them
+            underlying_epochs = [underlying_epochs]
+
+        for ue in underlying_epochs:
+            underlying = ue.get("underlying")
+            if underlying is None:
+                continue
+            for k, ue_clock in enumerate(ue.get("epoch_clock") or []):
+                if ue_clock != clock:
+                    continue
+                record = {
+                    "epoch_id": ue.get("epoch_id", ""),
+                    "epoch_session_id": ue.get("epoch_session_id", ""),
+                    "epochprobemap": ue.get("epochprobemap"),
+                    "epoch_clock": ue_clock,
+                    "t0_t1": ue["t0_t1"][k],
+                    "underlying_epochs": None,
+                    "objectname": objectname_of(underlying),
+                    "objectclass": objectclass_of(underlying),
+                }
+                # the same epoch, as the underlying object itself describes it
+                own = next(
+                    (
+                        n
+                        for n in epochnodes_of(underlying)
+                        if n["epoch_id"] == record["epoch_id"] and n["epoch_clock"] == clock
+                    ),
+                    None,
+                )
+                n0 = len(unodes)
+                append(own or record, trivial, trivial)
+                if own is None or not hasattr(underlying, "underlyingepochnodes"):
+                    continue
+                if underlying.issyncgraphroot():
+                    continue
+
+                # deeper; the first node of these is the one just added
+                deep_nodes, deep_cost, deep_mapping = underlying.underlyingepochnodes(own)
+                m = len(deep_nodes) - 1
+                deep_cost = deep_cost + cost[n0, n0]
+                cost = np.pad(cost, (0, m), constant_values=np.inf)
+                cost[n0:, n0:] = deep_cost
+                for row in mapping:
+                    row.extend([None] * m)
+                mapping.extend([None] * (n0 + 1 + m) for _ in range(m))
+                for i, row in enumerate(deep_mapping):
+                    mapping[n0 + i][n0:] = row
+                unodes.extend(deep_nodes[1:])
+
+        return unodes, cost, mapping
 
     def epochgraph(
         self,
@@ -335,41 +422,7 @@ class ndi_epoch_epochset(ABC):
         override, typically by calling ``super().buildepochgraph()`` first
         and layering additional edges on the returned matrices.
         """
-        nodes = self.epochnodes()
-        n = len(nodes)
-        cost = np.full((n, n), np.inf)
-        mapping: list[list[ndi_time_timemapping | None]] = [[None] * n for _ in range(n)]
-
-        trivial = ndi_time_timemapping([1.0, 0.0])
-
-        for i in range(n):
-            for j in range(n):
-                if i == j:
-                    cost[i, j] = 1.0
-                    mapping[i][j] = trivial
-                    continue
-
-                ni, nj = nodes[i], nodes[j]
-                same_epoch = ni.get("epoch_id") == nj.get("epoch_id") and ni.get(
-                    "epoch_session_id"
-                ) == nj.get("epoch_session_id")
-                if same_epoch:
-                    ti0, ti1 = ni["t0_t1"]
-                    tj0, tj1 = nj["t0_t1"]
-                    di = ti1 - ti0
-                    if di == 0:
-                        continue
-                    m = (tj1 - tj0) / di
-                    b = tj0 - m * ti0
-                    cost[i, j] = 1.0
-                    mapping[i][j] = ndi_time_timemapping([m, b])
-                else:
-                    c, mp = ni["epoch_clock"].epochgraph_edge(nj["epoch_clock"])
-                    if not np.isinf(c):
-                        cost[i, j] = c
-                        mapping[i][j] = mp
-
-        return cost, mapping
+        return epochgraph_of(self.epochnodes())
 
     def resetepochtable(self) -> None:
         """Reset (clear) the epoch table and epoch graph caches.
@@ -380,3 +433,81 @@ class ndi_epoch_epochset(ABC):
         self._epochtable_hash = None
         self._epochgraph_cache = None
         self._epochgraph_cache_hash = None
+
+
+# ---------------------------------------------------------------------------
+# The nodes and the graph of any object that has an epoch table. In MATLAB
+# ndi.daq.system is an ndi.epoch.epochset; here it is not, and its epochnodes()
+# returns text for comparison with MATLAB, so ndi.time.syncgraph uses these.
+# ---------------------------------------------------------------------------
+
+
+def objectname_of(obj: Any) -> str:
+    """The name of OBJ in its epoch nodes."""
+    if hasattr(obj, "epochsetname"):
+        return obj.epochsetname() if callable(obj.epochsetname) else obj.epochsetname
+    return getattr(obj, "name", None) or str(obj)
+
+
+def objectclass_of(obj: Any) -> str:
+    """The class of OBJ in its epoch nodes."""
+    return getattr(obj, "NDI_DAQSYSTEM_CLASS", None) or type(obj).__name__
+
+
+def epochnodes_of(obj: Any) -> list[dict[str, Any]]:
+    """One epoch node per (epoch, clocktype) pair of the epoch table of OBJ."""
+    et = obj.epochtable()
+    if isinstance(et, tuple):  # an epochset also returns a hash
+        et = et[0]
+    objectname, objectclass = objectname_of(obj), objectclass_of(obj)
+    nodes: list[dict[str, Any]] = []
+    for entry in et or []:
+        t0t1_list = entry.get("t0_t1", [])
+        for i, clock in enumerate(entry.get("epoch_clock", [])):
+            node = {k: v for k, v in entry.items() if k != "epoch_number"}
+            node["epoch_clock"] = clock
+            node["t0_t1"] = t0t1_list[i] if i < len(t0t1_list) else (np.nan, np.nan)
+            node["objectname"] = objectname
+            node["objectclass"] = objectclass
+            nodes.append(node)
+    return nodes
+
+
+def epochgraph_of(
+    nodes: list[dict[str, Any]],
+) -> tuple[np.ndarray, list[list[ndi_time_timemapping | None]]]:
+    """The (cost, mapping) graph over the epoch nodes of one object."""
+    n = len(nodes)
+    cost = np.full((n, n), np.inf)
+    mapping: list[list[ndi_time_timemapping | None]] = [[None] * n for _ in range(n)]
+
+    trivial = ndi_time_timemapping([1.0, 0.0])
+
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                cost[i, j] = 1.0
+                mapping[i][j] = trivial
+                continue
+
+            ni, nj = nodes[i], nodes[j]
+            same_epoch = ni.get("epoch_id") == nj.get("epoch_id") and ni.get(
+                "epoch_session_id"
+            ) == nj.get("epoch_session_id")
+            if same_epoch:
+                ti0, ti1 = ni["t0_t1"]
+                tj0, tj1 = nj["t0_t1"]
+                di = ti1 - ti0
+                if di == 0:
+                    continue
+                m = (tj1 - tj0) / di
+                b = tj0 - m * ti0
+                cost[i, j] = 1.0
+                mapping[i][j] = ndi_time_timemapping([m, b])
+            else:
+                c, mp = ni["epoch_clock"].epochgraph_edge(nj["epoch_clock"])
+                if not np.isinf(c):
+                    cost[i, j] = c
+                    mapping[i][j] = mp
+
+    return cost, mapping
