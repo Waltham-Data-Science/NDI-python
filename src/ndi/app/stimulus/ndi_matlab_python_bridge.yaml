@@ -259,6 +259,10 @@ classes:
           response depends on when the stimulus started, so it is not
           comparable across stimuli. Returns None with a warning for an
           empty curve, MATLAB's behaviour.
+          CORRECTED 2027-01-01: the individual responses and the presentation
+          numbers are stored with one row per repetition, padded with NaN, as
+          by MATLAB (vlt.data.cellarray2mat). They had one row per stimulus,
+          which MATLAB misread.
 
       - name: label_control_stimuli
         input_arguments:
@@ -409,15 +413,16 @@ classes:
           - name: tc_doc
             type_python: "ndi_document"
         decision_log: >
-          Ported, and MOSTLY A NO-OP here by construction. MATLAB needs it
-          because a cell array of equal-length entries comes back from JSON
-          as a matrix and one of scalars as a vector, so the field's type
-          depends on its contents; Python lists survive the round trip. What
-          remains is the genuinely ambiguous stored case -- one repetition
-          per point written as bare numbers -- which is wrapped so a caller
-          can always index [point][repetition]. MATLAB's datestamp-based
-          transpose is NOT ported: it corrects an orientation that only
-          MATLAB's writer produced.
+          Ported. A tuning curve is stored with one row per repetition,
+          padded with NaN, and this returns it with one row per stimulus and
+          no padding, so a caller can always index [stimulus][repetition].
+          CORRECTED 2027-01-01: this used to leave out MATLAB's transpose, so
+          documents written by MATLAB were misread. DIFFERENCES: MATLAB
+          transposes every document made after 2024-02-11. NDI-python wrote
+          one row per stimulus until 2027, so here the layout is taken from
+          the number of stimuli, and from response_mean if there are as many
+          repetitions as stimuli. MATLAB keeps the padding. A copy is
+          returned, as in MATLAB.
 
       - name: modulated_or_mean
         kind: static
