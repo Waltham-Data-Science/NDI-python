@@ -916,10 +916,8 @@ classes:
           (oridirtuning.m:155-165) that differ in `ind` -- the significance
           test gets the RAW individual responses against the blank, the
           indices get the control-SUBTRACTED ones. Python does the same. The
-          shared helper tuningcurvedoc2vhlabrespstruct is deliberately NOT
-          used, because MATLAB's version of it returns the raw individuals
-          while the Python port returns the subtracted ones, so it matches
-          neither caller cleanly.
+          shared helper tuningcurvedoc2vhlabrespstruct is not used, as in
+          MATLAB: it returns the subtracted individuals only.
 
       - name: calculate_oridir_indexes
         input_arguments:
