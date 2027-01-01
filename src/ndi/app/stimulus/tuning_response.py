@@ -1344,8 +1344,8 @@ class ndi_app_stimulus_tuning__response(ndi_app):
 
         The shape the VH lab analysis libraries take: a 4-row ``curve`` of
         [value; mean; stddev; stderr] with the control already subtracted,
-        the individual responses beside it, and the control responses as
-        ``spont``/``blankresp``.
+        the individual responses beside it (``ind``, also with the control
+        subtracted), and the control responses as ``spont``/``blankresp``.
 
         Returns:
             A dict with ``curve``, ``ind``, ``spont``, ``spontind``,
@@ -1361,7 +1361,7 @@ class ndi_app_stimulus_tuning__response(ndi_app):
             curve_properties.get("control_individual_responses_imaginary", [])
         )
 
-        individual: list[np.ndarray] = []
+        response_individual: list[np.ndarray] = []
         control_individual: list[np.ndarray] = []
         response_mean: list[float] = []
         response_stddev: list[float] = []
@@ -1374,20 +1374,25 @@ class ndi_app_stimulus_tuning__response(ndi_app):
             controls = np.asarray(control_real[i], dtype=float) + 1j * np.asarray(
                 control_imaginary[i], dtype=float
             )
-            individual.append(_real_or_magnitude(values))
             control_individual.append(_real_or_magnitude(controls))
             difference = values - controls
+            response_individual.append(_real_or_magnitude(difference))
             response_mean.append(_mean_magnitude(difference))
             response_stddev.append(_nanstd(difference))
             response_stderr.append(_nanstderr(difference))
 
         blank = control_individual[0] if control_individual else np.asarray([])
         blank_flat = np.asarray(blank, dtype=float).ravel()
-        blank_response = (
-            [float(np.mean(blank_flat)), float(np.std(blank_flat)), float(stderr(blank_flat))]
-            if blank_flat.size
-            else [float("nan")] * 3
-        )
+        if blank_flat.size == 0:
+            blank_response = [float("nan")] * 3
+        elif blank_flat.size == 1:  # MATLAB's std of a single value is 0
+            blank_response = [float(blank_flat[0]), 0.0, 0.0]
+        else:  # MATLAB's std divides by n-1
+            blank_response = [
+                float(np.mean(blank_flat)),
+                float(np.std(blank_flat, ddof=1)),
+                float(stderr(blank_flat)),
+            ]
 
         values = np.asarray(curve_properties.get("independent_variable_value", []), dtype=float)
         if values.ndim > 1 and values.shape[1] > 1:
@@ -1406,28 +1411,11 @@ class ndi_app_stimulus_tuning__response(ndi_app):
                     np.asarray(response_stderr, dtype=float),
                 ]
             ),
-            # RAW individual responses, not the control-subtracted ones, as in
-            # MATLAB (tuning_response.m:834 sets resp.ind = ind_real).
-            #
-            # The distinction matters because these can be complex. An F1 or
-            # F2 response carries a phase that depends on when the stimulus
-            # happened to start -- see the note at the top of this module --
-            # and the control is measured in a different window, so the
-            # relative phase between a response and its control is arbitrary.
-            # Complex subtraction is vector subtraction, so that arbitrary
-            # phase moves the answer: for a signal of magnitude 10 against a
-            # control of 3, abs(a - b) runs from 7 to 13 across the phase
-            # range, where abs(a) - abs(b) is 7 throughout.
-            #
-            # Nothing here needs a difference. The control individuals are
-            # returned alongside as `blankind`, so a caller comparing the two
-            # groups -- which is what neural_response_significance does --
-            # compares magnitudes, and that is well defined.
-            #
-            # `curve` above is still built from the subtracted means, again
-            # as in MATLAB: a tuning curve is about response above baseline,
-            # and its mean is taken before the magnitude is.
-            "ind": individual,
+            # With the control subtracted, as in MATLAB. Its function first
+            # sets resp.ind = ind_real, the raw responses, but replaces that
+            # at its end by resp.ind = response_ind. For a caller that needs
+            # the raw responses, see ndi.app.oridirtuning.
+            "ind": response_individual,
             "blankind": blank,
             "spontind": blank,
             "blankresp": blank_response,

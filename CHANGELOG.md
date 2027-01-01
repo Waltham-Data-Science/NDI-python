@@ -45,6 +45,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **`tuningcurvedoc2vhlabrespstruct` matches MATLAB again** (#385): `ind` has
+  the control subtracted, and the standard deviation in `blankresp` and `spont`
+  divides by n-1. #151 had made `ind` raw, but MATLAB replaces the raw values
+  at the end of its function.
+
 - **A DAQ system loaded from a session uses the metadata reader class its
   document names.** It always built the base `ndi.daq.metadatareader`, never
   `NewStimStims` or another lab's class. `ndi.daq.system.getmetadata` also
