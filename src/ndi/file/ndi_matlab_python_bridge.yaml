@@ -210,7 +210,17 @@ classes:
         output_arguments:
           - name: epochfiles_disk
             type_python: "list[list[str]]"
-        decision_log: "Exact match. Scans disk for matching file groups."
+        decision_log: >
+          Exact match. find_file_groups (ndi/file/navigator/__init__.py) has
+          the rules of MATLAB's findfilegroups (vhlab-toolbox-matlab): one
+          group per epoch, every filematch pattern required, '#' the same text
+          in all of them, a directory before its subdirectories. Python also
+          accepts glob patterns such as '*.rhd'.
+          DISCREPANCY FIXED 2027-01-01: Python made one group per directory,
+          of the files that matched ANY pattern. So the vhlab vhneuropixels
+          DAQ system claimed every directory with a reference.txt, which broke
+          session.getprobes(), and several recordings in one directory became
+          one epoch.
 
       # --- ndi_epoch_epoch File Access ---
       - name: getepochfiles
@@ -265,7 +275,14 @@ classes:
         output_arguments:
           - name: eidfname
             type_python: "str | None"
-        decision_log: "Exact match."
+        decision_log: >
+          Same name as MATLAB since 2027-01-01: the first epoch file's, without
+          its last extension. Python used the text that all the epoch's file
+          names start with, which epochs of one directory can share
+          ('data_' for data_1.rhd + data_log_1.txt and data_2.rhd +
+          data_log_2.txt). A file with that older name is still used if the
+          MATLAB-named one does not exist and no other epoch of the directory
+          has the same older name, because documents refer to the epoch ids.
 
       # --- ndi_epoch_epoch ndi_probe Map ---
       - name: getepochprobemap
@@ -307,7 +324,9 @@ classes:
         output_arguments:
           - name: ecfname
             type_python: "str | None"
-        decision_log: "Exact match."
+        decision_log: >
+          Same name as MATLAB since 2027-01-01, and the older Python name is
+          still read; see epochidfilename.
 
       # --- Setters ---
       - name: setsession

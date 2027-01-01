@@ -196,7 +196,7 @@ class ndi_subject(ndi_ido, ndi_documentservice):
 
         Args:
             session: ndi_session to search
-            subjectstring: ndi_subject local_identifier to search for
+            subjectstring: A subject's local_identifier or document ID
             make_if_missing: If True, create the subject if not found
 
         Returns:
@@ -204,13 +204,15 @@ class ndi_subject(ndi_ido, ndi_documentservice):
         """
         from .query import ndi_query
 
-        q = ndi_query("").isa("subject") & (ndi_query("subject.local_identifier") == subjectstring)
+        is_local, _ = ndi_subject.is_valid_local_identifier(subjectstring)
+        field = "subject.local_identifier" if is_local else "base.id"
+        q = ndi_query("").isa("subject") & (ndi_query(field) == subjectstring)
         docs = session.database_search(q)
 
         if docs:
             return True, docs[0].id
 
-        if make_if_missing:
+        if is_local and make_if_missing:
             subject = ndi_subject(subjectstring, "")
             doc = subject.newdocument()
             session.database_add(doc)

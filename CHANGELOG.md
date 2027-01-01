@@ -45,6 +45,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **File navigators group files into epochs as MATLAB does.** An epoch now
+  needs a file for every file pattern, with `#` standing for the same text in
+  all of them, and one folder can hold several epochs. Before, each folder
+  with a file that matched any pattern was one epoch, so
+  `session.getprobes()` failed in vhlab sessions with raw stimulus epochs.
+  **Sessions with several recordings in one folder now have more epochs, and
+  folders that lack one of the files have none.** Hidden epoch ID and probe map
+  files get MATLAB's names; files with the older Python names are still read.
+
+- **`session.getprobes()` creates the subject of a new probe** if the session
+  has no document for it yet, as in MATLAB. It raised `ValidationError`
+  ("Empty dependency found for subject_id") instead.
+
 - **A DAQ system loaded from a session uses the metadata reader class its
   document names.** It always built the base `ndi.daq.metadatareader`, never
   `NewStimStims` or another lab's class. `ndi.daq.system.getmetadata` also

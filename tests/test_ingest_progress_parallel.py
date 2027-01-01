@@ -283,10 +283,8 @@ def _intan_session(session_dir):
     """The example Intan session (as in the ingestion symmetry test) with a
     second epoch, so there is more than one epoch to distribute.
 
-    The second epoch is a copy in a subdirectory: this port's
-    find_file_groups still makes one epoch per DIRECTORY (see the comment
-    there), where MATLAB's findfilegroups makes one per '#' match, which is
-    why the MATLAB test can keep both copies side by side."""
+    The second epoch is a copy in a subdirectory; the MATLAB test keeps both
+    copies side by side."""
     from ndi.session.dir import ndi_session_dir
     from tests.symmetry.make_artifacts.session._ingestion_helpers import (
         setup_intan_session,

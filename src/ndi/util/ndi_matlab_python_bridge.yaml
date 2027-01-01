@@ -586,24 +586,11 @@ functions:
       than no epoch, because downstream code gets a malformed one instead
       of nothing. The port applies MATLAB's rule: any hidden member and
       the whole group goes.
-      WHICH LAYER catches the shadow file still differs from MATLAB, and
-      the difference is forced rather than chosen. MATLAB's findfilegroups
-      emits one group per EPOCH, so a shadow file forms its own bad group
-      and this function drops that group alone. Python's find_file_groups
-      emits one group per DIRECTORY: every matching file in a directory
-      lands in one group. Letting a shadow file reach that grouping would
-      put it in the GENUINE epoch's group, and the all-or-nothing rule
-      would then delete the real epoch too -- strictly worse than the bug
-      being fixed. Measured, not assumed: making the walk pass hidden
-      files through turned
-      test_a_genuine_epoch_beside_its_shadow_survives red.
-      So hidden files are still excluded during the directory walk, and
-      this function is the correctly-shaped guard behind it. Making it the
-      primary defense means fixing find_file_groups to group per epoch,
-      which is its own change; the condition is pinned by
-      test_grouping_is_per_directory_which_is_why in
-      tests/test_util_removehiddenfilegroups.py, which starts failing the
-      day grouping changes.
+      As in MATLAB, this function is what stops a shadow file:
+      ndi.file.navigator's find_file_groups makes one group per epoch and
+      includes hidden files, so a shadow file is in a bad group of its own.
+      (Until 2027-01-01 it made one group per DIRECTORY, and hidden files had
+      to be left out of the directory walk instead.)
 
   - name: writeSparse
     matlab_path: "+ndi/+util/writeSparse.m"

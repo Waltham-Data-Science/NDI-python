@@ -15,6 +15,8 @@ import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
+from vlt.string.strcmp_substitution import strcmp_substitution
+
 from ...ido import ndi_ido
 from ...time import NO_TIME, ndi_time_clocktype
 from ...util.matlab_regex import matlab_to_python_regex
@@ -72,6 +74,51 @@ def _parse_fileparameters(fp_str: str) -> list[str] | None:
     return None
 
 
+def _match_pattern(pattern: str, names: list[str], substitute: str = "") -> list[tuple[str, str]]:
+    """The NAMES that match PATTERN, each with the text that ``#`` stands for.
+
+    PATTERN is matched as in MATLAB's strcmp_substitution: as the exact name,
+    as a MATLAB regular expression, or with ``#`` replaced by SUBSTITUTE (by
+    any text, if SUBSTITUTE is empty). Python also accepts a glob pattern,
+    such as ``*.rhd``.
+    """
+    try:
+        matches, _, texts = strcmp_substitution(
+            matlab_to_python_regex(pattern), names, SubstituteString=substitute
+        )
+    except re.error:  # not a regular expression; it can still be a name or a glob
+        literal = pattern.replace("#", substitute) if substitute else pattern
+        matches, texts = [name == literal for name in names], [substitute] * len(names)
+    return [
+        (name, text)
+        for name, match, text in zip(names, matches, texts)
+        if match or name == pattern or fnmatch.fnmatchcase(name, pattern)
+    ]
+
+
+def _file_groups_in_directory(names: list[str], patterns: tuple[str, ...]) -> list[list[str]]:
+    """The groups that the files NAMES of one directory form."""
+    cache: dict[tuple[str, str], list[tuple[str, str]]] = {}
+
+    def match(pattern: str, substitute: str) -> list[tuple[str, str]]:
+        key = (pattern, substitute)
+        if key not in cache:
+            cache[key] = _match_pattern(pattern, names, substitute)
+        return cache[key]
+
+    # (text that '#' stands for, files so far), extended by one pattern at a time
+    groups: list[tuple[str, list[str]]] = [("", [])]
+    for pattern in patterns:
+        groups = [
+            (substitute or text, [*files, name])
+            for substitute, files in groups
+            for name, text in match(pattern, substitute)
+        ]
+        if not groups:
+            break
+    return [files for _, files in groups]
+
+
 def find_file_groups(
     base_path: str,
     patterns: tuple[str, ...],
@@ -79,72 +126,38 @@ def find_file_groups(
     """
     Find groups of files matching patterns.
 
+    A group has one file for each pattern, all in the same directory, and
+    ``#`` stands for the same text in all of its patterns. A directory can
+    hold several groups, and holds none if a pattern matches no file. Each
+    group is one epoch.
+
+    MATLAB equivalent: findfilegroups (vhlab-toolbox-matlab)
+
     Args:
-        base_path: Root directory to search
-        patterns: Tuple of file patterns (glob or regex)
+        base_path: Root directory to search, with all its subdirectories
+            except hidden ones
+        patterns: Tuple of file patterns (MATLAB regular expressions that can
+            use ``#``, or glob patterns)
 
     Returns:
-        List of file groups, each group is a list of file paths
+        List of file groups, each a list of file paths in the order of the
+        patterns. Groups with hidden files are included, as in MATLAB; see
+        ndi.util.removehiddenfilegroups.
+
+    Raises:
+        ValueError: If a pattern has more than one ``#`` and no earlier
+            pattern tells what it stands for.
     """
-    base = Path(base_path)
-    if not base.is_dir():
+    if not patterns or not Path(base_path).is_dir():
         return []
 
-    # Find all files recursively
-    all_files: dict[str, list[str]] = {}  # directory -> files
-
-    for root, dirs, files in os.walk(base_path):
-        # Skip hidden directories
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
-
-        for f in files:
-            # Hidden files are excluded here as well as by
-            # removehiddenfilegroups below, and the redundancy is deliberate
-            # for now. MATLAB's findfilegroups emits one group per EPOCH, so
-            # letting a shadow file through there produces a separate bad
-            # group that removehiddenfilegroups drops on its own. This
-            # grouping emits one group per DIRECTORY, so a shadow file would
-            # join the genuine epoch's group instead -- and the all-or-
-            # nothing rule would then delete the real epoch along with it.
-            # Until grouping is per-epoch, the walk is where the shadow file
-            # has to be stopped. See the bridge entry for
-            # removehiddenfilegroups.
-            if f.startswith("."):
-                continue
-            fullpath = os.path.join(root, f)
-            if root not in all_files:
-                all_files[root] = []
-            all_files[root].append(fullpath)
-
-    # Group files by pattern matching
     groups = []
-
-    for _directory, files in all_files.items():
-        # Track which pattern matched each file so we can preserve
-        # pattern order (MATLAB returns epochfiles ordered by pattern).
-        matched_files: list[tuple[int, str]] = []
-        for f in files:
-            filename = os.path.basename(f)
-            for pat_idx, pattern in enumerate(patterns):
-                # Convert MATLAB '#' wildcard to glob '*'
-                glob_pattern = pattern.replace("#", "*")
-                # Try glob pattern first
-                if fnmatch.fnmatch(filename, glob_pattern):
-                    matched_files.append((pat_idx, f))
-                    break
-                # Try regex pattern
-                try:
-                    if re.search(matlab_to_python_regex(pattern), filename):
-                        matched_files.append((pat_idx, f))
-                        break
-                except re.error:
-                    pass
-
-        if matched_files:
-            # Sort by pattern index first, then by filename for stability
-            matched_files.sort(key=lambda x: (x[0], x[1]))
-            groups.append([f for _, f in matched_files])
-
+    # A directory comes before its subdirectories, and both are in the order
+    # of their names, so that epochs are numbered as in MATLAB.
+    for root, dirs, files in os.walk(base_path):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for group in _file_groups_in_directory(sorted(files), tuple(patterns)):
+            groups.append([os.path.join(root, name) for name in group])
     return groups
 
 
@@ -683,22 +696,43 @@ class ndi_file_navigator(ndi_ido):
         if self.isingested(epochfiles):
             return None
 
-        fmstr = self.filematch_hashstring()
-        parent = os.path.dirname(epochfiles[0])
-        stem = self._epoch_stem(epochfiles)
-        return os.path.join(parent, f".{stem}.{fmstr}.epochid.ndi")
+        return self._hidden_epoch_file(epochfiles, "epochid.ndi")
+
+    def _hidden_epoch_file(self, epochfiles: list[str], suffix: str) -> str:
+        """Path of the hidden file that holds SUFFIX data of an epoch.
+
+        The file is named after the first epoch file without its last
+        extension, as in MATLAB. Python used to name it after the text that
+        all the epoch's file names start with. A file with that older name is
+        still used if there is no other and it can only be this epoch's, so
+        that epochs keep the ids that documents already refer to.
+        """
+        parent, first = os.path.split(epochfiles[0])
+        ending = f".{self.filematch_hashstring()}.{suffix}"
+        path = os.path.join(parent, f".{os.path.splitext(first)[0]}{ending}")
+        if os.path.isfile(path):
+            return path
+
+        older_stem = self._older_epoch_stem(epochfiles)
+        older_path = os.path.join(parent, f".{older_stem}{ending}")
+        if not os.path.isfile(older_path):
+            return path
+
+        names = sorted(f for f in os.listdir(parent) if not f.startswith("."))
+        for group in _file_groups_in_directory(
+            names, tuple(self._fileparameters.get("filematch", []))
+        ):
+            if self._older_epoch_stem(group) == older_stem and not {
+                os.path.join(parent, name) for name in group
+            } <= set(epochfiles):
+                return path  # another epoch has the same older name
+        return older_path
 
     @staticmethod
-    def _epoch_stem(epochfiles: list[str]) -> str:
-        """Return the common filename stem for a group of epoch files.
-
-        MATLAB uses the common prefix of basenames (stripping trailing
-        dot) so that ``['foo.rhd', 'foo.epochprobemap.ndi']`` yields
-        ``'foo'``.
-        """
+    def _older_epoch_stem(epochfiles: list[str]) -> str:
+        """The text that all the epoch's file names start with."""
         basenames = [os.path.basename(f) for f in epochfiles]
-        stem = os.path.commonprefix(basenames).rstrip(".")
-        return stem if stem else basenames[0]
+        return os.path.commonprefix(basenames).rstrip(".") or basenames[0]
 
     def epochprobemapfilename(
         self,
@@ -749,10 +783,7 @@ class ndi_file_navigator(ndi_ido):
         if not epochfiles or self.isingested(epochfiles):
             return None
 
-        fmstr = self.filematch_hashstring()
-        parent = os.path.dirname(epochfiles[0])
-        stem = self._epoch_stem(epochfiles)
-        return os.path.join(parent, f".{stem}.{fmstr}.epochprobemap.ndi")
+        return self._hidden_epoch_file(epochfiles, "epochprobemap.ndi")
 
     def getepochprobemap(
         self,
