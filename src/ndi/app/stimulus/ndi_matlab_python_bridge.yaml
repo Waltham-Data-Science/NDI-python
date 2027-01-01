@@ -394,6 +394,11 @@ classes:
           directions: the VH lab libraries are being ported too, and this is
           how a tuning curve reaches them. The struct becomes a dict and
           MATLAB's 4-row curve becomes a (4, N) NumPy array.
+          CORRECTED 2027-01-01 (NDI-python#385): ind has the control
+          subtracted. NDI-python#151 had made it raw, after resp.ind =
+          ind_real in MATLAB, but MATLAB replaces that at its end by
+          resp.ind = response_ind. The standard deviation in blankresp and
+          spont now divides by n-1.
 
       - name: tuningdoc_fixcellarrays_static
         kind: static

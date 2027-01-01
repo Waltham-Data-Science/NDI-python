@@ -379,13 +379,10 @@ class ndi_app_oridirtuning(ndi_app, ndi_app_appdoc):
         # question about response above baseline. Passing one struct to both
         # would silently answer one of them wrong.
         #
-        # ndi.app.stimulus.tuning_response.tuningcurvedoc2vhlabrespstruct now
-        # returns exactly the significance struct -- raw `ind` plus
-        # `blankind` -- since #151 corrected it to match MATLAB. It is still
-        # not used here, for the reason MATLAB inlines the same loop: the
-        # index call needs the CONTROL-SUBTRACTED individuals, which that
-        # helper does not return, so the loop above has to exist regardless
-        # and calling the helper as well would compute everything twice.
+        # ndi.app.stimulus.tuning_response.tuningcurvedoc2vhlabrespstruct
+        # returns the struct of the indices, with the control subtracted. It
+        # is not used here, as MATLAB does not: the significance test needs
+        # the raw responses, so the loop above has to exist regardless.
         blank = control_individual[0] if control_individual else np.asarray([])
         significance_p, visual_p = neural_response_significance(
             {"ind": raw_individual, "blankind": blank}
