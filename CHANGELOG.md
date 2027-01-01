@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Other repositories can add calculators to `ndi.calc`**, as they can to
+  MATLAB's `+ndi/+calc` (for example `ndi.calc.vis` from NDIcalc-vis-python).
+  A folder `ndi/calc/<name>/` of another checkout or editable install is now
+  found, provided it has no `__init__.py` in `ndi/` or `ndi/calc/`. NDI's own
+  packages come first and cannot be replaced.
+
 - **Time conversion between probes and elements** (`ndi.time.syncgraph`).
   `addunderlyingepochs`, `ndi.epoch.epochset.underlyingepochnodes` and the use
   of stored sync mappings are ported from MATLAB. Before, a time could not be
