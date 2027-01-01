@@ -9,6 +9,13 @@ and probe utilities.
 
 from __future__ import annotations
 
+import sys
+
+from .._contributed import contributed_folders
+
+# Other repositories can add to this package; see ndi.calc.
+__path__ = [*__path__, *contributed_folders(sys.path, "fun")]
+
 from . import (
     calc,  # noqa: F401 — make ndi.fun.calc accessible
     ensemble,  # noqa: F401 — make ndi.fun.ensemble accessible

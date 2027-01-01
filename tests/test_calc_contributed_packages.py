@@ -1,7 +1,7 @@
-"""Another repository can add a package to ndi.calc, as in MATLAB.
+"""Another repository can add packages to ndi, ndi.calc, ndi.fun and ndi.test, as in MATLAB.
 
-Each case runs in a fresh interpreter, because ndi.calc looks for the folders
-once, when it is imported.
+Each case runs in a fresh interpreter, because the folders are looked
+for once, when the package is imported.
 """
 
 import os
@@ -65,3 +65,29 @@ def test_a_second_copy_of_ndi_is_not_merged(tmp_path, marker):
     done = _run("import ndi.calc.leftover", tmp_path)
     assert done.returncode != 0
     assert "No module named 'ndi.calc.leftover'" in done.stderr
+
+
+@pytest.mark.parametrize("module", ["ndi.viz.fakeplots", "ndi.fun.fakefun", "ndi.test.faketest"])
+def test_other_packages_can_be_added_to(tmp_path, module):
+    _write(tmp_path / (module.replace(".", "/") + ".py"), "value = 1\n")
+    done = _run(
+        f"import {module} as m, ndi.fun.utils, ndi.query; assert m.value == 1\n",
+        tmp_path,
+    )
+    assert done.returncode == 0, done.stderr
+
+
+def test_modules_of_ndi_cannot_be_replaced(tmp_path):
+    for name in ("ndi/query.py", "ndi/fun/utils.py"):
+        _write(tmp_path / name, "raise RuntimeError('replaced')\n")
+    done = _run("import ndi.query, ndi.fun.utils", tmp_path)
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize("marker", ["ndi/__init__.py", "ndi/fun/__init__.py"])
+def test_a_second_copy_of_ndi_is_not_merged_into_fun(tmp_path, marker):
+    _write(tmp_path / marker)
+    _write(tmp_path / "ndi/fun/leftover.py")
+    done = _run("import ndi.fun.leftover", tmp_path)
+    assert done.returncode != 0
+    assert "No module named 'ndi.fun.leftover'" in done.stderr

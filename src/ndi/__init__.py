@@ -27,6 +27,14 @@ Example:
     db.add(doc)
 """
 
+import sys
+
+from ._contributed import contributed_folders
+
+# Other repositories can add whole packages, such as ndi.viz; see ndi.calc.
+# NDI's own folder stays first, so nothing here can be replaced from outside.
+__path__ = [*__path__, *contributed_folders(sys.path)]
+
 # Import time module (Phase 4)
 # Import daq and file modules (Phase 5)
 # Import epoch module (Phase 6)
