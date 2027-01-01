@@ -295,6 +295,27 @@ classes:
           ``objectclass``. The MATLAB signature's optional second
           ``underlyingnodes`` output is not ported (no Python caller).
 
+      - name: underlyingepochnodes
+        input_arguments:
+          - name: epochnode
+            type_matlab: "struct"
+            type_python: "dict[str, Any]"
+        output_arguments:
+          - name: unodes
+            type_matlab: "struct array"
+            type_python: "list[dict[str, Any]]"
+          - name: cost
+            type_matlab: "NxN double"
+            type_python: "numpy.ndarray"
+          - name: mapping
+            type_matlab: "NxN cell of ndi.time.timemapping"
+            type_python: "list[list[ndi_time_timemapping | None]]"
+        decision_log: >
+          INTERFACE UPDATE (2026-12-30): ported, with
+          ndi.time.syncgraph.addunderlyingepochs, its only caller. Same nodes,
+          costs and mappings. A DAQ system is not an epochset in Python; it is
+          treated as a root, which it is in MATLAB.
+
       - name: epochgraph
         input_arguments: []
         output_arguments:

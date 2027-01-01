@@ -1252,7 +1252,9 @@ classes:
             type_python: "list[ndi_time_clocktype]"
         decision_log: >
           Semantic Parity: epoch_number is 1-indexed (user concept).
-          Returns [DEV_LOCAL_TIME].
+          Asks the DAQ reader, as in MATLAB, since 2026-12-30; before, it
+          always returned [DEV_LOCAL_TIME], which is still the answer without
+          a reader.
 
       - name: t0_t1
         input_arguments:

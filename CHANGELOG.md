@@ -14,6 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   found, provided it has no `__init__.py` in `ndi/` or `ndi/calc/`. NDI's own
   packages come first and cannot be replaced.
 
+- **Time conversion between probes and elements** (`ndi.time.syncgraph`).
+  `addunderlyingepochs`, `ndi.epoch.epochset.underlyingepochnodes` and the use
+  of stored sync mappings are ported from MATLAB. Before, a time could not be
+  converted from a stimulator to a neuron, and the graph of a session with
+  two or more DAQ systems raised an error. For the same reason the clocks of
+  an MFDAQ system now come from its reader, element epochs with several clocks can be read,
+  and the epochs of an element know the epochs underneath them.
+
 - **`vhprojector_spike2`, the vhlab DAQ system of a projector stimulus
   computer** (MATLAB VH-Lab/NDI-matlab#1440). Its reader
   `ndi.setup.daq.reader.mfdaq.stimulus.vhlabprojectorspike2` places the light
