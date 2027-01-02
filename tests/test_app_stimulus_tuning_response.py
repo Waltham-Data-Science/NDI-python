@@ -409,14 +409,15 @@ class TestTuningCurve:
         response, presentation = self._pair()
         doc = self._app_for(presentation).tuning_curve(response, independent_parameter=["angle"])
         curve = doc.document_properties["stimulus_tuningcurve"]
-        assert curve["individual_responses_real"] == [[10.0, 12.0], [20.0, 22.0]]
+        # one row per repetition, as MATLAB stores them
+        assert curve["individual_responses_real"] == [[10.0, 20.0], [12.0, 22.0]]
         assert curve["control_individual_responses_real"] == [[1.0, 1.0], [1.0, 1.0]]
 
     def test_presentation_numbers_are_one_based(self):
         response, presentation = self._pair()
         doc = self._app_for(presentation).tuning_curve(response, independent_parameter=["angle"])
         curve = doc.document_properties["stimulus_tuningcurve"]
-        assert curve["stimulus_presentation_number"] == [[1, 3], [2, 4]]
+        assert curve["stimulus_presentation_number"] == [[1, 2], [3, 4]]
         assert curve["stimid"] == [1.0, 2.0]
 
     def test_the_spread_is_reported_three_ways(self):
@@ -707,6 +708,77 @@ class TestFixCellArrays:
         curve = fixed.document_properties["stimulus_tuningcurve"]
         assert curve["individual_responses_real"] == [[10.0], [20.0]]
         assert curve["stimulus_presentation_number"] == [[1], [2]]
+
+    @staticmethod
+    def _document(trials, by_repetition):
+        """A document of TRIALS, one row per stimulus, in one of the two layouts."""
+        values = {
+            "individual_responses_real": trials.real,
+            "individual_responses_imaginary": trials.imag,
+            "control_individual_responses_real": np.ones(trials.shape),
+            "control_individual_responses_imaginary": np.zeros(trials.shape),
+            "stimulus_presentation_number": np.arange(1, trials.size + 1).reshape(trials.shape),
+        }
+        doc = ndi_document("stimulus_tuningcurve")
+        doc.document_properties["stimulus_tuningcurve"] = {
+            "response_mean": np.abs(trials.mean(axis=1)).tolist(),
+            # JSON from MATLAB has a vector, not a matrix with one row
+            **{k: np.squeeze(v.T if by_repetition else v).tolist() for k, v in values.items()},
+        }
+        return doc
+
+    @pytest.mark.parametrize("by_repetition", [True, False])
+    @pytest.mark.parametrize("repetitions", [1, 3, 6, 8])
+    def test_both_layouts_are_read(self, by_repetition, repetitions):
+        """6 repetitions of 6 stimuli: only the means tell the layouts apart."""
+        rng = np.random.default_rng(1)
+        trials = rng.normal(size=(6, repetitions)) + 10 * np.arange(6)[:, None]
+        trials = trials + 1j * rng.normal(size=trials.shape)
+        doc = self._document(trials, by_repetition)
+        before = str(doc.document_properties)
+
+        fixed = ndi_app_stimulus_tuning__response.tuningdoc_fixcellarrays_static(doc)
+
+        curve = fixed.document_properties["stimulus_tuningcurve"]
+        np.testing.assert_array_equal(curve["individual_responses_real"], trials.real)
+        np.testing.assert_array_equal(curve["individual_responses_imaginary"], trials.imag)
+        assert np.shape(curve["control_individual_responses_real"]) == trials.shape
+        assert curve["stimulus_presentation_number"][1][0] == repetitions + 1
+        assert str(doc.document_properties) == before
+        again = ndi_app_stimulus_tuning__response.tuningdoc_fixcellarrays_static(fixed)
+        assert again.document_properties["stimulus_tuningcurve"] == curve
+
+    def test_one_stimulus(self):
+        doc = self._document(np.array([[1.0, 2.0, 3.0]]) + 0j, by_repetition=True)
+        fixed = ndi_app_stimulus_tuning__response.tuningdoc_fixcellarrays_static(doc)
+        curve = fixed.document_properties["stimulus_tuningcurve"]
+        assert curve["individual_responses_real"] == [[1.0, 2.0, 3.0]]
+
+    @pytest.mark.parametrize("missing", [float("nan"), None])
+    def test_the_padding_is_removed_but_not_a_missing_response(self, missing):
+        doc = self._document(np.array([[1.0, 2.0, 3.0], [7.0, 8.0, 9.0]]) + 0j, True)
+        curve = doc.document_properties["stimulus_tuningcurve"]
+        curve["response_mean"] = [1.5, 7.5]
+        curve["individual_responses_real"] = [[1.0, 7.0], [2.0, 8.0], [missing, missing]]
+        curve["stimulus_presentation_number"] = [[1, 2], [3, 4], [5, missing]]
+        curve["individual_responses_imaginary"][2][1] = missing
+        fixed = ndi_app_stimulus_tuning__response.tuningdoc_fixcellarrays_static(doc)
+        rows = fixed.document_properties["stimulus_tuningcurve"]["individual_responses_real"]
+        assert [len(row) for row in rows] == [3, 2]
+        assert rows[1] == [7.0, 8.0]
+
+    def test_the_vhlab_structure_reads_the_layout_of_matlab(self):
+        trials = np.array([[10.0, 12.0, 14.0], [20.0, 22.0, 24.0]]) + 0j
+        resp = ndi_app_stimulus_tuning__response.tuningcurvedoc2vhlabrespstruct(
+            self._document_with_directions(trials)
+        )
+        assert resp["curve"][1] == pytest.approx([11.0, 21.0])
+        assert [list(row) for row in resp["ind"]] == [[9.0, 11.0, 13.0], [19.0, 21.0, 23.0]]
+
+    def _document_with_directions(self, trials):
+        doc = self._document(trials, by_repetition=True)
+        doc.document_properties["stimulus_tuningcurve"]["independent_variable_value"] = [[0], [90]]
+        return doc
 
 
 # ----------------------------------------------------------------------

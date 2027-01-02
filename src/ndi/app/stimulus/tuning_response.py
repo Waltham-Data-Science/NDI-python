@@ -78,7 +78,9 @@ positions. :func:`_control_stimulus_ids_from_trials` is that fix here.
 
 from __future__ import annotations
 
+import copy
 import warnings
+from itertools import zip_longest
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -103,6 +105,15 @@ MEAN_RESPONSE_NAMES = ("F0", "mean")
 
 #: ``response_type`` values that count as the modulated response.
 MODULATED_RESPONSE_NAMES = ("F1", "modulated")
+
+#: The fields of a tuning curve that have a value for each trial.
+TRIAL_FIELDS = (
+    "individual_responses_real",
+    "individual_responses_imaginary",
+    "control_individual_responses_real",
+    "control_individual_responses_imaginary",
+    "stimulus_presentation_number",
+)
 
 #: The temporal-frequency routine named in the parameter document.
 DEFAULT_TEMPORALFREQFUNC = "ndi.fun.stimulustemporalfrequency"
@@ -1040,6 +1051,11 @@ class ndi_app_stimulus_tuning__response(ndi_app):
             curve["control_response_stddev"][row] = _nanstd(all_controls)
             curve["control_response_stderr"][row] = _nanstderr(all_controls)
 
+        # Stored as MATLAB stores them: one row per repetition, with NaN where
+        # a stimulus had fewer repetitions than another.
+        for name in TRIAL_FIELDS:
+            curve[name] = [list(row) for row in zip_longest(*curve[name], fillvalue=float("nan"))]
+
         tuning_doc = self._new_document("stimulus_tuningcurve")
         tuning_doc.document_properties["stimulus_tuningcurve"] = curve
         tuning_doc = tuning_doc.set_dependency_value(
@@ -1353,6 +1369,7 @@ class ndi_app_stimulus_tuning__response(ndi_app):
         """
         from vlt.stats.stderr import stderr
 
+        tuning_doc = ndi_app_stimulus_tuning__response.tuningdoc_fixcellarrays_static(tuning_doc)
         curve_properties = tuning_doc.document_properties.get("stimulus_tuningcurve", {}) or {}
         individual_real = _rows(curve_properties.get("individual_responses_real", []))
         individual_imaginary = _rows(curve_properties.get("individual_responses_imaginary", []))
@@ -1424,30 +1441,48 @@ class ndi_app_stimulus_tuning__response(ndi_app):
 
     @staticmethod
     def tuningdoc_fixcellarrays_static(tc_doc: ndi_document) -> ndi_document:
-        """Ensure the per-point response fields are lists of lists.
+        """The document with its trials indexed ``[stimulus][repetition]``.
 
-        MATLAB equivalent: ``tuning_response.tuningdoc_fixcellarrays_static``,
-        and MOSTLY UNNECESSARY HERE. MATLAB needs it because a cell array
-        whose entries are all the same length comes back from JSON as a
-        matrix, and a cell array of scalars as a vector, so the field's type
-        depends on the data in it. Python's lists survive the round trip.
+        MATLAB equivalent: ``tuning_response.tuningdoc_fixcellarrays_static``.
 
-        What remains is the one case that is genuinely ambiguous in the
-        stored JSON: a curve with one repetition per point, whose rows may
-        have been written as bare numbers. Those are wrapped, so a caller can
-        always index ``[point][repetition]``.
+        Tuning curves are stored with one row per repetition, padded with NaN.
+        Older ones have one row per stimulus: MATLAB's from before 2024-02-11
+        and NDI-python's from before 2027. MATLAB tells them apart by date,
+        which is wrong for the second kind, so here the layout is taken from
+        the number of stimuli. If there are as many repetitions as stimuli, it
+        is the layout whose means are nearest to the stored ``response_mean``.
+
+        Returns:
+            A copy; ``tc_doc`` is not changed.
         """
-        properties = tc_doc.document_properties.get("stimulus_tuningcurve", {}) or {}
-        for field in (
-            "individual_responses_real",
-            "individual_responses_imaginary",
-            "control_individual_responses_real",
-            "control_individual_responses_imaginary",
-            "stimulus_presentation_number",
-        ):
-            if field in properties:
-                properties[field] = _rows(properties[field])
-        return tc_doc
+        from ...document import ndi_document
+
+        properties = copy.deepcopy(tc_doc.document_properties)
+        curve = properties.get("stimulus_tuningcurve") or {}
+        trials = {name: curve[name] for name in TRIAL_FIELDS if name in curve}
+        means = np.atleast_1d(np.asarray(curve.get("response_mean", []), dtype=float)).ravel()
+        n = means.size
+
+        for name, value in trials.items():
+            value = value if isinstance(value, (list, tuple, np.ndarray)) else [value]
+            flat = not any(isinstance(v, (list, tuple, np.ndarray)) for v in value)
+            # Bare numbers are every repetition of one stimulus, or one
+            # repetition of every stimulus.
+            trials[name] = [list(value)] if flat and n == 1 else _rows(value)
+
+        if n and _one_row_per_repetition(trials, means):
+            for name, rows in trials.items():
+                if all(len(row) == n for row in rows):
+                    trials[name] = [list(column) for column in zip(*rows, strict=True)]
+            numbers = trials.get("stimulus_presentation_number", [])
+            for i, row in enumerate(numbers):
+                shown = ~np.isnan(np.asarray(row, dtype=float))  # the rest is padding
+                for rows in trials.values():
+                    if len(rows) == len(numbers) and len(rows[i]) == shown.size:
+                        rows[i] = [v for v, keep in zip(rows[i], shown, strict=True) if keep]
+
+        curve.update(trials)
+        return ndi_document(properties)
 
     @staticmethod
     def modulated_or_mean(
@@ -1713,6 +1748,24 @@ def _rows(value: Any) -> list[list[Any]]:
         else:
             rows.append([entry])
     return rows
+
+
+def _one_row_per_repetition(trials: dict[str, list[list[Any]]], means: np.ndarray) -> bool:
+    """Whether the rows of a tuning curve are repetitions, and not stimuli."""
+    real = trials.get("individual_responses_real", [])
+    if not real or any(len(row) != means.size for row in real):
+        return False
+    if len(real) != means.size:
+        return True
+    responses = np.asarray(real, dtype=float) + 1j * np.asarray(
+        trials.get("individual_responses_imaginary", 0), dtype=float
+    )
+
+    def misfit(rows: np.ndarray) -> float:
+        found = np.abs([_mean_magnitude(row) for row in rows])
+        return float(np.nansum(np.abs(found - np.abs(means))))
+
+    return misfit(responses.T) <= misfit(responses)
 
 
 def _empty_curve(

@@ -46,6 +46,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The trials of a tuning curve are read and written as in MATLAB**
+  (`ndi.app.stimulus.tuning_response`). MATLAB stores one row per repetition;
+  NDI-python wrote and expected one row per stimulus. `oridirtuning` and
+  `tuningcurvedoc2vhlabrespstruct` therefore failed on documents written by
+  MATLAB, or gave wrong results if there were as many repetitions as stimuli.
+  Documents that NDI-python wrote before are still read correctly.
+
 - **File navigators group files into epochs as MATLAB does.** An epoch now
   needs a file for every file pattern, with `#` standing for the same text in
   all of them, and one folder can hold several epochs. Before, each folder
