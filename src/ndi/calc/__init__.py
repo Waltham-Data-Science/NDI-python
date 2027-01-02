@@ -15,37 +15,17 @@ NDI-python; one that ships its own would overwrite them when installed, and is
 taken for a second copy of NDI and ignored when it is not. Its document
 definitions are found separately, through the ``ndi.calc`` entry point (see
 :func:`ndi.fun.find_calc_directories`).
+
+The same holds for ``ndi.fun`` and ``ndi.test``, and for ``ndi`` itself, to
+which a repository can add a whole package such as ``ndi.viz``.
 """
 
 import sys
-from pathlib import Path
 
-
-def _contributed_folders(path: list[str]) -> list[str]:
-    """The ``ndi/calc`` folders that other repositories have on PATH.
-
-    Python only. A wheel is unpacked into this very folder and needs no help;
-    this is for a checkout or an editable install, whose folder is elsewhere.
-
-    ``pkgutil.extend_path`` is not used because it would also merge in a
-    second copy of NDI (an old install behind a checkout, say), whose
-    leftover modules would then be imported without a word.
-    """
-    folders = []
-    for entry in path:
-        calc = Path(entry or ".").resolve() / "ndi" / "calc"
-        if (
-            calc.is_dir()
-            and not (calc / "__init__.py").exists()
-            and not (calc.parent / "__init__.py").exists()
-            and str(calc) not in folders
-        ):
-            folders.append(str(calc))
-    return folders
-
+from .._contributed import contributed_folders
 
 # NDI's own folder stays first, so nothing here can be replaced from outside.
-__path__ = [*__path__, *_contributed_folders(sys.path)]
+__path__ = [*__path__, *contributed_folders(sys.path, "calc")]
 
 from . import example, stimulus
 from .tuning_fit import ndi_calc_tuning__fit
