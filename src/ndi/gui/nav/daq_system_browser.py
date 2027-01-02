@@ -33,13 +33,11 @@ without a display; only the widgets need Qt.
 
 from __future__ import annotations
 
-import fnmatch
 import os
-import re
 from typing import Any
 
+from ...file.navigator import _match_pattern
 from ...util.classname import ndi_matlab_classname
-from ...util.matlab_regex import matlab_to_python_regex
 from ..cloud_colors import cloud_colors, rgb_to_hex
 
 __all__ = ["DaqSystemBrowser"]
@@ -204,17 +202,14 @@ class DaqSystemBrowser:
     def matching_pattern(patterns: list[str], name: str) -> str:
         """The first of PATTERNS that file NAME matches, or ``""``.
 
-        Matching follows :func:`ndi.file.navigator.find_file_groups`: ``#`` is
-        a wildcard (as a glob), and failing that the pattern is tried as a
-        MATLAB regular expression. Each pattern is tried on its own.
+        Each pattern is tried on its own, with the matching that
+        :func:`ndi.file.navigator.find_file_groups` uses.
         """
         for pattern in patterns or []:
-            if fnmatch.fnmatch(name, pattern.replace("#", "*")):
-                return pattern
             try:
-                if re.search(matlab_to_python_regex(pattern), name):
+                if _match_pattern(pattern, [name]):
                     return pattern
-            except re.error:
+            except ValueError:  # more than one '#'
                 pass
         return ""
 

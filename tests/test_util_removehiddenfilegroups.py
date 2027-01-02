@@ -13,10 +13,6 @@ left, so a group that DEPENDED on a shadow file came out looking like a
 smaller, valid epoch. ``ndi.util.removehiddenfilegroups`` now applies
 MATLAB's rule instead: the group goes whole.
 
-Which LAYER catches the shadow file still differs, and deliberately --
-see :class:`TestWhereTheShadowFileIsStopped`, which pins both the reason
-and the condition under which it can change.
-
 The case this is all for: macOS AppleDouble shadow files
 (``._Epoch6_g0_t0.imec0.ap.bin``) are matched by ``#``-style filematch
 patterns and otherwise produce spurious duplicate epochs sharing the
@@ -89,42 +85,30 @@ class TestWhatCountsAsHidden:
 
 
 class TestWhereTheShadowFileIsStopped:
-    """Which layer catches it, and why it is not the same layer as MATLAB's.
+    """In removehiddenfilegroups, as in MATLAB.
 
-    MATLAB's findfilegroups emits one group per EPOCH, so a shadow file
-    forms its own bad group and removehiddenfilegroups drops that group
-    alone. Python's find_file_groups emits one group per DIRECTORY: every
-    matching file in a directory lands in a single group. Under that
-    grouping a shadow file would join the genuine epoch's group, and the
-    all-or-nothing rule would delete the real epoch with it -- strictly
-    worse than the bug it fixes.
-
-    So the walk is where hidden files are stopped for now, and
-    removehiddenfilegroups is the correctly-shaped guard behind it. Making
-    it the primary defense means grouping per epoch first; that is a
-    separate change, and this class is where it will be noticed, because
-    the last test below starts failing once grouping changes.
+    find_file_groups makes one group per epoch, so a shadow file is in a
+    group of its own, and dropping that group leaves the genuine epoch.
     """
 
-    def test_the_walk_keeps_shadow_files_out(self, tmp_path):
+    def test_a_shadow_file_is_a_group_of_its_own(self, tmp_path):
         (tmp_path / "Epoch1.bin").write_bytes(b"")
         (tmp_path / "._Epoch1.bin").write_bytes(b"")
 
-        found = {f for group in find_file_groups(str(tmp_path), [".*\\.bin\\>"]) for f in group}
-        assert not any("._Epoch1.bin" in f for f in found)
+        groups = find_file_groups(str(tmp_path), [".*\\.bin\\>"])
+        names = [[Path(f).name for f in group] for group in groups]
+        assert sorted(names) == [["._Epoch1.bin"], ["Epoch1.bin"]]
+        assert removehiddenfilegroups(groups) == [[str(tmp_path / "Epoch1.bin")]]
 
-    def test_grouping_is_per_directory_which_is_why(self, tmp_path):
-        """The constraint itself, pinned. Two unrelated epochs in one
-        directory come back as ONE group -- so a hidden member could not be
-        dropped without taking its neighbours. When this starts returning
-        two groups, the walk filter can go and removehiddenfilegroups can
-        take over."""
+    def test_epochs_of_one_directory_are_separate_groups(self, tmp_path):
         (tmp_path / "Epoch1.bin").write_bytes(b"")
         (tmp_path / "Epoch2.bin").write_bytes(b"")
 
         groups = find_file_groups(str(tmp_path), [".*\\.bin\\>"])
-        assert len(groups) == 1, "grouping is per directory; see the class docstring"
-        assert len(groups[0]) == 2
+        assert [[Path(f).name for f in group] for group in groups] == [
+            ["Epoch1.bin"],
+            ["Epoch2.bin"],
+        ]
 
     @staticmethod
     def _navigator_over(directory):

@@ -513,7 +513,8 @@ class ndi_daq_system(ndi_ido):
             - name: ndi_probe name
             - reference: ndi_probe reference
             - type: ndi_probe type
-            - subject_id: ndi_subject document ID
+            - subject_id: ndi_subject document ID, or the subject's local
+              identifier if the session has no document for it yet
         """
         from ..subject import ndi_subject
 
@@ -538,10 +539,11 @@ class ndi_daq_system(ndi_ido):
                             seen.add(key)
                             # Look up the subject document ID from the
                             # subjectstring (e.g. "anteater27@nosuchlab.org").
-                            # MATLAB does the same lookup and stores the
-                            # document ID, not the local_identifier string.
+                            # Without a document, the local identifier is
+                            # returned, as in MATLAB, and ndi.session.getprobes
+                            # creates the subject.
                             subjectstring = getattr(item, "subjectstring", "")
-                            sid = ""
+                            sid = subjectstring
                             if subjectstring and self.session is not None:
                                 _, doc_id = ndi_subject.does_subjectstring_match_session_document(
                                     self.session, subjectstring

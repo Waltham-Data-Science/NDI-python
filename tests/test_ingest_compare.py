@@ -122,8 +122,7 @@ class TestIngestCompare:
 
     def test_missing_epoch_is_reported(self, tmp_path, monkeypatch):
         raw, ing = _raw_and_ingested(tmp_path, monkeypatch)
-        # an epoch that only the raw session has (one epoch per directory in
-        # this port; see _intan_session). Only the data files are copied: the
+        # an epoch that only the raw session has. Only the data files are copied: the
         # hidden .epochid.ndi file would give the new epoch the old one's id.
         shutil.copytree(
             tmp_path / "raw" / "t00002",
