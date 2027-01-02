@@ -960,6 +960,7 @@ class ndi_session(ABC):
             List of ndi_probe objects
         """
         from ..probe import ndi_probe
+        from ..subject import ndi_subject
 
         # Get probe structs from all DAQ systems
         probestructs = []
@@ -1012,12 +1013,25 @@ class ndi_session(ABC):
                     found = True
                     break
             if not found:
+                # Find the probe's subject, or create its document, as the
+                # ndi.element constructor does in MATLAB.
+                subject_id = ps.get("subject_id", "")
+                if subject_id:
+                    b, doc_id = ndi_subject.does_subjectstring_match_session_document(
+                        self, subject_id, True
+                    )
+                    if not b:
+                        raise ValueError(
+                            f"Subject {subject_id!r} of probe {ps.get('name', '')!r} does not "
+                            "correspond to a valid document_id entry in the database."
+                        )
+                    subject_id = doc_id
                 probe = self._probe_class_for_type(ps.get("type", ""))(
                     session=self,
                     name=ps.get("name", ""),
                     reference=ps.get("reference", 0),
                     type=ps.get("type", ""),
-                    subject_id=ps.get("subject_id", ""),
+                    subject_id=subject_id,
                 )
                 # Persist the element document to the database, matching
                 # MATLAB's getprobes behavior (ndi_session_dir.m).

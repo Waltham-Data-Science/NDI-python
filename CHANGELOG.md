@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   MATLAB's `+ndi/+calc` (for example `ndi.calc.vis` from NDIcalc-vis-python).
   A folder `ndi/calc/<name>/` of another checkout or editable install is now
   found, provided it has no `__init__.py` in `ndi/` or `ndi/calc/`. NDI's own
-  packages come first and cannot be replaced.
+  packages come first and cannot be replaced. The same holds for `ndi.fun`,
+  `ndi.test` and `ndi` itself, so that a repository can add `ndi.viz`.
 
 - **Time conversion between probes and elements** (`ndi.time.syncgraph`).
   `addunderlyingepochs`, `ndi.epoch.epochset.underlyingepochnodes` and the use
@@ -51,6 +52,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `tuningcurvedoc2vhlabrespstruct` therefore failed on documents written by
   MATLAB, or gave wrong results if there were as many repetitions as stimuli.
   Documents that NDI-python wrote before are still read correctly.
+
+- **File navigators group files into epochs as MATLAB does.** An epoch now
+  needs a file for every file pattern, with `#` standing for the same text in
+  all of them, and one folder can hold several epochs. Before, each folder
+  with a file that matched any pattern was one epoch, so
+  `session.getprobes()` failed in vhlab sessions with raw stimulus epochs.
+  **Sessions with several recordings in one folder now have more epochs, and
+  folders that lack one of the files have none.** Hidden epoch ID and probe map
+  files get MATLAB's names; files with the older Python names are still read.
+
+- **`session.getprobes()` creates the subject of a new probe** if the session
+  has no document for it yet, as in MATLAB. It raised `ValidationError`
+  ("Empty dependency found for subject_id") instead.
 
 - **`tuningcurvedoc2vhlabrespstruct` matches MATLAB again** (#385): `ind` has
   the control subtracted, and the standard deviation in `blankresp` and `spont`

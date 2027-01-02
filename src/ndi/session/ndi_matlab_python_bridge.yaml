@@ -366,7 +366,10 @@ classes:
         output_arguments:
           - name: probes
             type_python: "list[Any]"
-        decision_log: "Exact match."
+        decision_log: >
+          Same arguments and result. Since 2027-01-01 it finds or creates the
+          subject document of a new probe; MATLAB does this in the ndi.element
+          constructor. It raised a validation error when there was none.
 
       - name: getelements
         input_arguments:
